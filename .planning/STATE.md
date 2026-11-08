@@ -434,6 +434,7 @@ Phase 21 wave 3 rollout and moved to `.planning/todos/completed/` (commits `d0a8
 | 261025-lpy | litellm: revert builder to python 3.13 (3.15 bump broke the 1.106.4 build, image never published); Renovate pin to 3.13 | 2026-10-25 | e53adb5 | [quick/261025-lpy-litellm-builder-python-3-13-revert](./quick/261025-lpy-litellm-builder-python-3-13-revert/) |
 | 261030-v65 | secrets-sync: test multi-line key round-trip (Bitwarden login notes + custom field -> secrets.yaml) | 2026-11-01 | 568a35a | [261030-v65-secrets-sync-test-multi-line-key-round-t](./quick/261030-v65-secrets-sync-test-multi-line-key-round-t/) |
 | 261031-srb | haos-monitor: show SSH key fingerprint per host in status page, status.json and MQTT attributes | 2026-11-01 | 98d5067 | [261031-srb-haos-monitor-show-ssh-key-fingerprint-pe](./quick/261031-srb-haos-monitor-show-ssh-key-fingerprint-pe/) |
+| 261108-hmq | coding-assistants: add OpenAI Codex CLI 0.167.0 (pinned release binary, CODEX_HOME, openai_api_key, AGENTS.md block, Renovate for CODEX_VERSION); branch feat/coding-assistants-codex, PR #105 | 2026-11-08 | 5419e65 | [quick/261108-hmq-add-openai-codex-cli-to-coding-assistant](./quick/261108-hmq-add-openai-codex-cli-to-coding-assistant/) |
 
 ## Session Continuity
 
