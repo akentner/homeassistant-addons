@@ -20,7 +20,9 @@ ports:
 ports_description:
   8099/tcp: "Health (/api/health) and status JSON (/api/status.json), optional"
 map:
-  - config:rw
+  - type: homeassistant_config
+    read_only: false
+    path: /config
   - type: addon_config
     read_only: false
     path: /addon_config

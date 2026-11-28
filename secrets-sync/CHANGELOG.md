@@ -11,6 +11,9 @@ upstream project, so every entry is add-on specific.
   provider therefore never found `/addon_config/age.key` and stopped with `sops_key_missing`; the same applied to
   `deploy_key` and `known_hosts` of the SOPS git source. The map now uses the long form with `path: /addon_config`. A
   contract test pins the mount.
+- Second cause: the map also contained the legacy type `config:rw`. While it is present the Supervisor ignores
+  `addon_config` entirely, so `/addon_config` was never mounted at all. `config` is replaced by `homeassistant_config`
+  with `path: /config`, so `/config/secrets.yaml` stays where it was. The contract test now rejects the legacy type.
 
 ## [0.7.6-4] - 2026-11-26
 
