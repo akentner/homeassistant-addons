@@ -3,6 +3,15 @@
 All notable changes to the **Secrets Sync** add-on are documented in this file. The add-on is our own code with no
 upstream project, so every entry is add-on specific.
 
+## [0.7.6-5] - 2026-11-28
+
+### Fixed
+
+- The add-on folder was mapped in the short form `addon_config:rw`, which does not mount it at `/addon_config`. The SOPS
+  provider therefore never found `/addon_config/age.key` and stopped with `sops_key_missing`; the same applied to
+  `deploy_key` and `known_hosts` of the SOPS git source. The map now uses the long form with `path: /addon_config`. A
+  contract test pins the mount.
+
 ## [0.7.6-4] - 2026-11-26
 
 ### Changed
