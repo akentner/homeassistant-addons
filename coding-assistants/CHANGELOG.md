@@ -7,6 +7,14 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-7] - 2026-11-28
+
+### Changed
+
+- The `map` entries now use the current Home Assistant app map types: `addons` → `local_apps` and `all_addon_configs` →
+  `all_app_configs`, both read-write with explicit mount paths `/addons` and `/addon_configs` (unchanged for users). The
+  add-on now declares `homeassistant: 2026.7.1` and requires Supervisor >= 2026.07.1.
+
 ## [1.3.3-6] - 2026-11-26
 
 ### Changed
