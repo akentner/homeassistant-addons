@@ -283,6 +283,7 @@ keeps nested shells from attaching again.
 | `shellcheck`   | Shell script linter    |
 | `make`         | Build tool             |
 | `herdr`        | Terminal workspaces    |
+| `hc`           | herdr-core CLI         |
 | `curl`, `wget` | HTTP utilities         |
 | `mycli`        | MariaDB/MySQL client   |
 | `sqlite3`      | SQLite CLI for HA      |
@@ -508,6 +509,10 @@ rebasing the branch despite the bot commit (the workflow then runs again). For a
 `herdr update` replaces the binary only for the running container; the next start of a fresh container is back at the
 bundled version. The bundled version is pinned in the image (`HERDR_VERSION` and the checksums in the `Dockerfile`,
 mirrored in `build.yaml`); change the pin and rebuild to update it permanently.
+
+`hc` (herdr-core, `herdr-core` with an `hc` symlink in `/usr/local/bin`) is pinned the same way (`HC_VERSION`,
+`HC_SHA256_*`). The pin is not auto-updated: take the new version and SHA256 from
+<https://releases.herdr.dev/core/latest.json>.
 
 ## herdr plugins
 

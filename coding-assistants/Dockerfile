@@ -116,6 +116,28 @@ RUN ARCH=$(uname -m) \
     && chmod +x /usr/local/bin/herdr \
     && [ "$(herdr --version | cut -d' ' -f2)" = "${HERDR_VERSION}" ]
 
+# hc (herdr-core) — the core/CLI behind herdr terminals (static-pie release binary, no libc dependency). Pinned like
+# herdr, mirrored 1:1 in build.yaml. Not installed via the upstream curl|sh installer. `hc` is a symlink to `herdr-core`.
+# New version and SHA256 come from https://releases.herdr.dev/core/latest.json (url + sha256 per platform). hc has no
+# GitHub releases, so the pin is not auto-updated: bump HC_VERSION and both digests here and in build.yaml by hand.
+ARG HC_VERSION=0.1.22
+ARG HC_SHA256_X86_64=3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
+ARG HC_SHA256_AARCH64=98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf
+RUN ARCH=$(uname -m) \
+    && case "${ARCH}" in \
+        x86_64) HC_SHA256="${HC_SHA256_X86_64}" ;; \
+        aarch64) HC_SHA256="${HC_SHA256_AARCH64}" ;; \
+        *) echo "hc: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL \
+        "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-${ARCH}.tar.gz" \
+        -o /tmp/herdr-core.tar.gz \
+    && echo "${HC_SHA256}  /tmp/herdr-core.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/herdr-core.tar.gz -C /usr/local/bin herdr-core \
+    && rm /tmp/herdr-core.tar.gz \
+    && ln -s herdr-core /usr/local/bin/hc \
+    && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
+
 # fff-mcp — fast file search MCP server for AI agents (glibc build for Debian)
 ARG FFF_VERSION=0.11.0
 ARG FFF_SHA256_X86_64=1b645947cfa086f8080cd6419899e32cb2c531b122618c1141d9155e449ce647

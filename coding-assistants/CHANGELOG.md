@@ -15,6 +15,11 @@ This add-on has no upstream — every entry below is hand-written by the maintai
   `all_app_configs`, both read-write with explicit mount paths `/addons` and `/addon_configs` (unchanged for users). The
   add-on now declares `homeassistant: 2026.7.1` and requires Supervisor >= 2026.07.1.
 
+### Added
+
+- `hc` (herdr-core CLI 0.1.22) is installed in the image, pinned with SHA256 like `herdr` (`herdr-core` plus an `hc`
+  symlink in `/usr/local/bin`).
+
 ## [1.3.3-6] - 2026-11-26
 
 ### Changed
