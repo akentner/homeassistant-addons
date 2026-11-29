@@ -517,6 +517,7 @@ The management page of a later version reads this part of the file as is:
 | `registration` | Situation                        | `message`                                                                                                            |
 | -------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `registered`   | any                              | none                                                                                                                 |
+| `missing`      | no longer configured             | `No longer configured; not in the store`                                                                             |
 | `missing`      | `register_local: false`          | `Registration is turned off (register_local: false)`                                                                 |
 | `missing`      | otherwise                        | `Not in the store yet; added after the next successful sync`                                                         |
 | `leftover`     | configured, with leftovers       | `{N} old store repository left ({reasons}); see mrp local status` (`repositories` for more than one, reasons sorted) |

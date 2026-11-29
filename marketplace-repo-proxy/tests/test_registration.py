@@ -3010,3 +3010,16 @@ def test_carried_tombstones_are_type_checked(paths: Paths) -> None:
     assert writer.drop_tombstone("11223344") is True and writer.drop_tombstone("11223344") is False
     with pytest.raises(ValueError):
         writer.add_tombstone(repository=SPEC_A.slug, store_slug="nope", masked_url="", rolled_back="x")
+
+
+def test_missing_row_of_an_unconfigured_repository_promises_no_add(paths: Paths) -> None:
+    message = registration_message(
+        "missing", error=None, error_status=None, register_local=True, configured=False, leftover_reasons=[]
+    )
+    assert message == "No longer configured; not in the store"
+    assert safe_message(message) == message
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
+    writer.set_repository(SPEC_B.slug, in_store=False, configured=False)
+    row = _rows(paths)[SPEC_B.slug]
+    assert (row["registration"], row["message"]) == ("missing", "No longer configured; not in the store")
+    assert _rows(paths)[SPEC_A.slug]["message"] == "Not in the store yet; added after the next successful sync"

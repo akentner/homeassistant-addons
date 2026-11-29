@@ -120,6 +120,8 @@ def registration_message(
 ) -> str | None:
     """Fixed English text for a registration value (D-29); never built from Supervisor text."""
     if value == "missing":
+        if not configured:
+            return "No longer configured; not in the store"  # nothing will be added for it
         if not register_local:
             return "Registration is turned off (register_local: false)"
         return "Not in the store yet; added after the next successful sync"
