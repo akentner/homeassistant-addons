@@ -1,34 +1,34 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_plan: 6
-status: verifying
-stopped_at: Completed 03-05-PLAN.md
-last_updated: "2026-11-19T00:10:44.488Z"
+current_phase: 02
+current_plan: 7
+status: executing
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-11-19T00:03:50.159Z"
 last_activity: 2026-11-18
-last_activity_desc: Phase 03 execution started
-state_head: 51115b97d0d7cf4d41c2f1f76798a299bc932e26
+last_activity_desc: Phase 02 execution started
+state_head: 74b3bfab0416e923979c9a3a97e5c8378a904591
 progress:
   total_phases: 5
   completed_phases: 0
-  total_plans: 12
+  total_plans: 13
   completed_plans: 12
   percent: 0
 workstream: marketplace-repo-proxy
 created: 2026-11-17
-current_phase_name: Management GUI
+current_phase_name: Supervisor integration
 ---
 
 # Project State
 
 ## Current Position
 
-**Current Plan:** 6
-**Total Plans in Phase:** 6
-**Status:** Phase complete — ready for verification
-**Current Phase:** 03
-**Last Activity:** 2026-11-18 — Phase 03 execution started
-**Last Activity Description:** Phase 03 execution started
+**Current Plan:** 7
+**Total Plans in Phase:** 7
+**Status:** Ready to execute
+**Current Phase:** 02
+**Last Activity:** 2026-11-18 — Phase 02 execution started
+**Last Activity Description:** Phase 02 execution started
 
 ## Progress
 
@@ -37,8 +37,8 @@ current_phase_name: Management GUI
 
 ## Session Continuity
 
-**Last session:** 2026-11-19T00:10:44.455Z
-**Stopped At:** Completed 03-05-PLAN.md
+**Last session:** 2026-11-19T00:03:50.129Z
+**Stopped At:** Completed 02-06-PLAN.md
 **Resume File:** None
 
 ## Performance Metrics
@@ -51,11 +51,12 @@ current_phase_name: Management GUI
 | Phase 01 P04 | 4min | 2 tasks | 5 files |
 | Phase 01 P05 | 8min | 2 tasks | 1 files |
 | Phase 01 P06 | 6min | 4 tasks | 7 files |
-| Phase 03 P01 | 10min | 2 tasks | 54 files |
-| Phase 03 P02 | 8min | 2 tasks | 7 files |
-| Phase 03 P03 | 14min | 3 tasks | 14 files |
-| Phase 03 P04 | 8min | 3 tasks | 14 files |
-| Phase 03 P05 | 6min | 3 tasks | 10 files |
+| Phase 02 P01 | 13min | 2 tasks | 11 files |
+| Phase 02 P02 | 13min | 3 tasks | 8 files |
+| Phase 02 P03 | 11min | 2 tasks | 7 files |
+| Phase 02 P04 | 5min | 2 tasks | 4 files |
+| Phase 02 P05 | 9min | 2 tasks | 1 files |
+| Phase 02 P06 | 7min | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -73,20 +74,22 @@ current_phase_name: Management GUI
 - [Phase 01]: 01-05: secrets reach verify containers only on stdin (options rewrite, needles files), never in an argv
 - [Phase 01]: 01-06: DOCS.md describes access-watch as its own s6 longrun (as built), not a thread in sync
 - [Phase 01]: 01-06: interim user commands documented with container addon_{repo-hash}_marketplace_repo_proxy; Phase 1 released as 0.1.0-1 without tag (manager tags after squash merge)
-- [Phase 03]: 03-01: shortSha accepts a 7-40 hex SHA (status.json stores the 12-character short SHA); verify compares the first 12 characters
-- [Phase 03]: 03-01: POST api/sync requires exactly the empty JSON object body; anything else is 400 bad_request
-- [Phase 03]: 03-01: registration detail is masked with mask_hashes and cut to 200 characters in the service; reader assumes repositories[].repository/registration/message in /data/supervisor.json
-- [Phase 03]: 03-01: GUI version comes from /opt/marketplace-repo-proxy/BUILD_VERSION (Dockerfile ARG BUILD_VERSION), X.Y.Z-N only, else null
-- [Phase 03]: 03-02: FetchRecorder.record takes optional keyword pairs so the write at a logged fetch prunes removed users; contract record(repository, user, hash_) unchanged
-- [Phase 03]: 03-02: fetchsink drops access records over 512 bytes before decoding and matching (MAX_LINE)
-- [Phase 03]: 03-02: AccessMap records the access.json signature also when unavailable: one read and one content-free error line per change
-- [Phase 03]: 03-06: i18n scanner sanctions BRANCH_KEYS lookups; every *_KEYS value is checked against both string tables
-- [Phase 03]: 03-03: rotate = pre-validation, revoke and add in one AccessStore lock with compensation; created reset, source kept, unknown entry fields dropped, crash fails closed
-- [Phase 03]: 03-03: every GUI access write runs read_entries_safe inside the same lock first; unreadable access.json answers 503 access_unavailable and is never replaced
-- [Phase 03]: 03-03: repository path segments match configured specs case-insensitively without trimming; revoke accepts unconfigured repositories, add/URLs/rotate do not
-- [Phase 03]: 03-03: store URLs only in the add, URL and rotate responses; the polled api/access list carries label, source, created and protected only
-- [Phase 03]: 03-04: GUI shows last_fetch only when the record is strictly newer than created (or created is not a valid timestamp); same second means never, so rotation and re-creation show never until the new URL is used
-- [Phase 03]: 03-04: lighttpd access log goes only into the fetch sink (%m %U %>s, appended with server.modules +=); fetchlog is a root s6 longrun without container environment
-- [Phase 03]: 03-04: the Last fetch column is shown in active and inactive Access tables; the GUI reads last-fetch.json without a lock and never writes it
-- [Phase 03]: 03-05: German navigation title of the Info view is Anleitung (real German, i18n allowlist unchanged)
-- [Phase 03]: 03-05: Phase 3 ships as 0.1.0-2 via make update-version NO_TAG=yes; origin/main had 0.1.0-1 and no new add-on commits at both fetches, no rebase
+- [Phase 02]: 02-01: Supervisor calls only in app.supervisor (four-call allow-list, no proxy, no redirects); token read only in app.sync
+- [Phase 02]: 02-01: supervisor.json registration/message are recomputed from facts (in_store, error) on every write; message only from fixed templates
+- [Phase 02]: 02-01: registration pass skipped while sync is stopping; Registrar construction failure disables registration, never the sync loop
+- [Phase 02]: 02-02: Store reload compares the served head against the head carried in status.json (StatusWriter.head_changes); only repositories with in_store true before the pass trigger it, one reload per interval, pending persisted in supervisor.json and sent from the wait loop (reason supervisor, never a sync cycle)
+- [Phase 02]: 02-02: supervisor_state masks the reload message with app.gitops.sanitize, not app.supervisor.mask_text, to keep the import boundary (only registration and sync import the client); the Registrar masks with mask_text first
+- [Phase 02]: 02-02: fake Supervisor records requests and saves store.json before it answers (fixed a request-log race that flaked test_supervisor)
+- [Phase 02]: 02-03: mrp local remove reaches the Supervisor only through request files that the sync process executes once; DELETE only for slugs recorded in supervisor.json (current registration or leftover)
+- [Phase 02]: 02-03: a refused DELETE becomes an in_use leftover (revoked kept) that the loop never retries; the pass drops leftovers and unconfigured repositories whose slug is gone, without DELETE
+- [Phase 02]: 02-03: local and local.* are reserved; AccessStore.revoke needs system=True for them; retire_and_replace/undo_retire accept reserved labels only
+- [Phase 02]: 02-03: supervisor_state masks leftover messages with gitops.sanitize (import boundary); the Registrar applies mask_text first
+- [Phase 02]: 02-04: rotation old slug = recorded store_slug when valid, else the current local URL's slug; retired label local.{old slug}; any add exception rolls back via undo_retire
+- [Phase 02]: 02-04: leftover detection is report-only: retired local.* entries are revoked by the pass (interrupted while listed); recorded-but-not-current listed slugs become orphaned with user null
+- [Phase 02]: 02-04: mrp local rotate always prints the D-11 warning; --yes required (confirmation_required otherwise); confirmation lives only in the CLI
+- [Phase 02]: 02-05: verify step (16b) restores the valid PAT before disconnecting the fake Supervisor: only repositories synced ok want a registration (D-07) and report error on a failed store list
+- [Phase 02]: 02-05: negative checks after a recreate or restart wait for the next pass's store-list log line; the deferred-reload check waits for reload.pending true first
+- [Phase 02]: 02-05: Phase 2 container proof needed no product change; the store-list failure log line stays 'store list unavailable: {cause}' as built in Plan 01
+- [Phase 02]: 02-06: DOCS describe supervisor.json as built: later starts carry the last recorded facts; only the first start shows every repository as missing
+- [Phase 02]: 02-06: DOCS state that a hostname change is reported as orphaned only while /data stays; a fresh install does not know the old store repository
+- [Phase 02]: 02-06: Phase 2 released as 0.1.0-2 via make update-version NO_TAG=yes (config.yaml only, no tag); the manager tags after the squash merge

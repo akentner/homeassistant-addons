@@ -4,8 +4,8 @@
   "milestone": null,
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 3 of 5 \u00b7 0% \u00b7 ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 5 \u00b7 0% \u00b7 executing"
   },
   "phases": [
     {
@@ -16,12 +16,12 @@
     {
       "name": "Supervisor integration",
       "number": "2",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "name": "Management GUI",
       "number": "3",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "name": "Provisioning API",
@@ -34,5 +34,5 @@
       "status": "pending"
     }
   ],
-  "updated_at": "2026-11-19T00:10:43.842Z"
+  "updated_at": "2026-11-19T00:03:49.371Z"
 }
