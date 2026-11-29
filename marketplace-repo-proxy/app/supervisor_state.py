@@ -226,6 +226,7 @@ class SupervisorStateWriter:
                 continue
             entry = _new_entry(old["repository"], configured=False)
             _carry(entry, old)
+            entry["error"] = entry["error_status"] = None  # nothing is checked or added for it any more (D-32)
             self._entries[key] = entry
 
         self._doc: dict[str, Any] = {

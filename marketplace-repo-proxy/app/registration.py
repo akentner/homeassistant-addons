@@ -235,6 +235,7 @@ class Registrar:
         }
         if recorded:
             self._resolve_gone(present)
+            self._refresh_unconfigured(present)
             entries = {spec.key: self.local_entry(spec) for spec in specs}
 
         for spec in specs:
@@ -467,6 +468,23 @@ class Registrar:
             self.state.drop_repository(repository)
             self.log.info(
                 "store: %s is no longer configured and its store repository is gone; local entry revoked", repository
+            )
+
+    def _refresh_unconfigured(self, present: set[str]) -> None:
+        """Facts of the repositories that are no longer configured, from the same store list.
+
+        A listed slug is in the store, which renders `leftover` (D-32); a carried error or a stale `in_store` never
+        outlives a successful list. Entries whose slug is gone were dropped by `_resolve_gone` before.
+        """
+        for repository in self.state.unconfigured_repositories():
+            current = self.state.repository(repository) or {}
+            slug = current.get("store_slug")
+            listed = isinstance(slug, str) and slug in present
+            if current.get("in_store") is listed and not current.get("error"):
+                continue
+            self.state.set_repository(
+                repository, in_store=listed, error=None, store_slug=slug if isinstance(slug, str) else None,
+                masked_url=current.get("masked_url") or "", configured=False,
             )
 
     def _store_slugs(self) -> set[str] | None:

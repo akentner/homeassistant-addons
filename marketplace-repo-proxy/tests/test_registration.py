@@ -2084,3 +2084,46 @@ def test_removed_registration_is_not_reported_as_orphaned(paths: Paths, fake: Fa
         registrar.register_pass(_ok_status(SPEC_A))
     doc = _doc(paths, options)
     assert doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "missing"
+
+
+# WR-03, M6: facts of a repository that is no longer configured follow every successful store list
+
+
+def test_unconfigured_repository_recovers_from_a_carried_list_error_to_leftover(paths: Paths, fake: Fake) -> None:
+    _register(paths, fake, SPEC_A, SPEC_B)
+    both = _options(SPEC_A, SPEC_B)
+    down = StubClient(CallResult(False, 0, message="unreachable"))
+    _registrar(paths, both, down).register_pass(_ok_status(SPEC_A, SPEC_B))
+    assert _entry(_doc(paths, both), SPEC_B)["error"] == "unreachable"
+    options = _options(SPEC_A)  # SPEC_B leaves the options; the add-on restarts
+    registrar = _registrar(paths, options, fake.client())
+    other = _doc(paths, options)["repositories"][1]
+    assert (other["repository"], other["configured"], other["error"]) == (SPEC_B.slug, False, None)
+    for _ in range(2):
+        registrar.register_pass(_ok_status(SPEC_A))
+    other = _doc(paths, options)["repositories"][1]
+    assert (other["configured"], other["registration"], other["in_store"], other["error"]) == (
+        False, "leftover", True, None)
+    assert other["message"] == "No longer configured; its store repository is still listed"
+    assert _local(paths, SPEC_B) is not None and _deletes(fake) == []
+
+
+def test_unconfigured_repository_whose_add_landed_after_a_client_error_becomes_leftover(
+    paths: Paths, fake: Fake
+) -> None:
+    both = (SPEC_A, SPEC_B)
+    local = AccessStore(paths).add(SPEC_B.slug, LOCAL_USER, source="system", specs=both)
+    slug = _slug_of(local, SPEC_B)
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=both)
+    writer.set_repository(SPEC_B.slug, in_store=False, error="timeout", store_slug=slug, masked_url="masked")
+    _seed_store(fake, _url(local["hash"], SPEC_B))  # the Supervisor finished the add after the client gave up
+    options = _options(SPEC_A)
+    registrar = _registrar(paths, options, fake.client())
+    registrar.register_pass(_ok_status(SPEC_A))
+    other = _doc(paths, options)["repositories"][1]
+    assert (other["repository"], other["configured"], other["registration"], other["in_store"], other["error"]) == (
+        SPEC_B.slug, False, "leftover", True, None)
+    sent = len(fake.state.requests)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert fake.calls()[sent:] == ["GET /store/repositories"]
+    assert _doc(paths, options)["repositories"][1] == other  # unchanged facts keep their `last_checked`
