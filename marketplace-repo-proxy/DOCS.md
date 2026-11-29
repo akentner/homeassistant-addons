@@ -114,9 +114,17 @@ into the image at build time, and a local build without it shows no version. The
   every 15 seconds, and every 2 seconds while a sync is requested or running.
 - **Sync now** requests one sync cycle over all repositories, the same as `mrp sync`. There is one button for all
   repositories because a cycle always covers all of them.
-- A **Registration** column shows whether a repository is registered in this Home Assistant's add-on store: registered,
-  not registered (missing), leftover (the local store still lists an earlier store URL of the repository) or error. The
-  column appears only when registration data exists; self-registration follows in a later version.
+- A **Registration** column shows whether a repository is registered in this Home Assistant's add-on store (see
+  [Store registration](#store-registration)): registered, not registered (missing), leftover (the local store still
+  lists a store URL of the repository that the add-on has not removed, for example after a failed `mrp local remove`) or
+  error, with the fixed message of [/data/supervisor.json](#datasupervisorjson). The column appears only when
+  `supervisor.json` can be read and holds a row for at least one repository.
+- An open rotation of the `local` URL (see [Open rotations](#open-rotations)) shows a second badge **Rotation open**
+  with its start time and a note below the table: the old and the new URL both keep serving until a later sync settles
+  it, and another `mrp local rotate` is refused (`rotation_pending`) until then. It is a flag next to the registration
+  value, not a fifth registration value. The page reads only `repositories[]` and `rotations[]` of the file; it shows no
+  slug, no URL and no Supervisor text, and it ignores every other key and any malformed entry. A row of a repository
+  that is no longer configured is not shown.
 
 ### Access
 
@@ -613,7 +621,7 @@ Store registration state (see [Store registration](#store-registration)). Rules:
 
 #### Phase 3 interface
 
-The management page of a later version reads this part of the file as is:
+The management page (since 0.1.0-3) reads this part of the file as is, plus `rotations[]`:
 
 - The top-level key `repositories` is always present: a list of objects.
 - There is one object per configured repository, in options order, followed by one object per repository that is no
@@ -621,6 +629,9 @@ The management page of a later version reads this part of the file as is:
   repository is `missing`; later starts keep the last recorded facts until the next check.
 - Each object has `repository` (`owner/repo` as configured), `registration` (one of the four values in
   [Registration status](#registration-status)) and an optional `message`. All other keys are additions.
+- `rotations[]` lists the rotations that are not settled yet (see [Open rotations](#open-rotations)). The page shows an
+  entry as a flag next to the `registration` of its repository: it uses `repository` and `started` only. An entry
+  without a row in `repositories[]` is not shown.
 - `message` is plain human-readable text from the fixed English templates below. It never contains a token, a URL, a
   `/repo/` path, a hash or Supervisor error text. Supervisor text stays in the add-on log; the state keeps the code in
   `error` and the HTTP status in `error_status`. `message` is absent for `registered`.
