@@ -383,6 +383,9 @@ visible in all others and keeps running after you disconnect.
 - Remote machine profiles added with `herdr machine add` are saved in `/data/.local/state/herdr/client/endpoints.json`
   and survive container replacement. If a previous container was already replaced and its machine list is gone, add the
   machines again.
+- The `hc` configuration (`~/.config/herdr-core`: `config.toml` and `templates/`) is a symlink to
+  `/data/.config/herdr-core` (mode 700) and persists. hc ignores `XDG_CONFIG_HOME`, so the path is fixed to `$HOME`. Its
+  runtime state (sockets, terminals) is not persisted: programs do not survive a restart.
 - Restarting the add-on ends all programs running in the panes; herdr restores the saved layout (workspaces, tabs, panes
   and their directories) with fresh shells. Running processes and agent conversations are not carried over.
 

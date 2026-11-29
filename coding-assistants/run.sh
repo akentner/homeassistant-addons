@@ -129,6 +129,20 @@ fi
 rm -rf /root/.codex
 ln -s "${CODEX_HOME}" /root/.codex
 
+# hc (herdr-core) reads config.toml and templates/ from $HOME/.config/herdr-core and ignores XDG_CONFIG_HOME, so the
+# XDG exports below do not move it. /root is ephemeral: route the directory to /data like /root/.claude. A real
+# directory left over from a previous run is copied once into /data (existing files are never overwritten). The
+# runtime state (sockets, terminals.json, core.lock) is deliberately not persisted: it does not survive a restart.
+mkdir -p /data/.config/herdr-core
+if [[ -d /root/.config/herdr-core && ! -L /root/.config/herdr-core ]]; then
+    cp -an /root/.config/herdr-core/. /data/.config/herdr-core/ || bashio::log.warning "Could not merge /root/.config/herdr-core into /data/.config/herdr-core"
+fi
+# cp -a copies the mode of the source directory, so the private mode is set after the merge
+chmod 700 /data/.config/herdr-core
+rm -rf /root/.config/herdr-core
+mkdir -p /root/.config
+ln -sfn /data/.config/herdr-core /root/.config/herdr-core
+
 # Tool context for Claude Code and Codex — TOOLS.md is injected into the user-level /data/.claude/CLAUDE.md and
 # /data/.codex/AGENTS.md as a marked block that is rewritten on every start; all text outside the markers is
 # preserved. Placed after the state persistence above so a legacy volume is migrated before /data/.claude is first

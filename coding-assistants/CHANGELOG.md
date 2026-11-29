@@ -19,6 +19,8 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 - `hc` (herdr-core CLI 0.1.22) is installed in the image, pinned with SHA256 like `herdr` (`herdr-core` plus an `hc`
   symlink in `/usr/local/bin`).
+- The `hc` configuration (`~/.config/herdr-core`: `config.toml` and `templates/`) is persisted under
+  `/data/.config/herdr-core` (mode 700) and survives container restarts.
 
 ## [1.3.3-6] - 2026-11-26
 
