@@ -621,7 +621,8 @@ def test_local_rotate_prints_refused_in_use_with_both_slugs(paths, capsys, no_wa
 
 @pytest.mark.parametrize(
     ("result", "code"),
-    [("failed", "add_failed"), ("failed", "remove_failed"), ("failed", "store_list_unavailable"),
+    [("failed", "add_failed"), ("failed", "add_unconfirmed"), ("failed", "rotation_pending"),
+     ("failed", "remove_failed"), ("failed", "store_list_unavailable"),
      ("rejected", "register_local_disabled"), ("rejected", "not_registered"), ("rejected", "repository_unknown")],
 )
 def test_local_rotate_prints_the_error_code(paths, capsys, no_wait, result, code):

@@ -1870,3 +1870,98 @@ def test_rotate_request_while_a_rotation_is_open_is_refused_without_a_call(paths
     assert _outcome(paths) == ("failed", "rotation_pending")
     assert fake.calls()[sent:] == []
     assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1 and _link(paths, old).is_symlink()
+
+
+# WR-01, H2: an add without an answer has an unknown outcome; it is checked against the store, never rolled back blind
+
+
+def test_rotation_whose_add_lands_after_the_client_timeout_is_completed_by_the_next_pass(
+    paths: Paths, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registrar, options, old, old_slug = _rotate_setup(paths, fake)
+    release = threading.Event()
+
+    def slow(url: str) -> str:
+        release.wait(5)  # the Supervisor keeps cloning behind asyncio.shield
+        return "Fixture"
+
+    fake.clone_impl = slow
+    monkeypatch.setitem(supervisor.TIMEOUTS, ("POST", "/store/repositories"), 0.2)
+    _request(paths, action="rotate")
+    registrar.run_due()
+    assert _outcome(paths) == ("failed", "add_unconfirmed")
+    new = _local(paths, SPEC_A)
+    assert new is not None and new["hash"] != old["hash"]
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink() and len(_retired_entries(paths)) == 1
+    assert _deletes(fake) == []
+    entry = _entry(_doc(paths, options), SPEC_A)
+    assert (entry["registration"], entry["store_slug"]) == ("registered", old_slug)
+
+    release.set()  # the Supervisor commits the add after the client gave up
+    deadline = time.monotonic() + 5
+    while _slug_of(new) not in fake.state.repos and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert _slug_of(new) in fake.state.repos
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert not os.path.lexists(_link(paths, old)) and _retired_entries(paths) == []
+    assert _local(paths, SPEC_A) == new and _link(paths, new).is_symlink()
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["reason"], leftover["revoked"]) == (old_slug, "interrupted", True)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["registration"], entry["in_store"], entry["store_slug"]) == ("leftover", True, _slug_of(new))
+    assert fake.posts() == 2 and _deletes(fake) == []  # no second add of the new URL, no DELETE from a pass
+
+
+def _landing_stub(paths: Paths, options: Options, answer: CallResult, recheck: CallResult | None) -> StubClient:
+    """A registered stub whose add returns `answer`; the next list is `recheck`, or the list plus the added URL."""
+    client = _stub_registered(paths, options)
+    items = list(client.listing.data)
+
+    def add(url: str) -> CallResult:
+        client.calls.append("POST")
+        client.listing = recheck or CallResult(True, 200, items + [{"slug": store_slug(url)}])
+        return answer
+
+    client.add_repository = add  # type: ignore[method-assign]
+    return client
+
+
+@pytest.mark.parametrize("answer", [CallResult(False, 0, message="timeout"), CallResult(False, 0, message="unreachable")])
+def test_rotation_whose_add_gets_no_answer_but_is_listed_goes_on(paths: Paths, answer: CallResult) -> None:
+    options = _options(SPEC_A)
+    client = _landing_stub(paths, options, answer, None)
+    old = _local(paths, SPEC_A)
+    assert old is not None
+    old_slug = _slug_of(old)
+    _request(paths, action="rotate")
+    _registrar(paths, options, client).run_due()
+    assert client.calls == ["GET", "POST", "GET", f"DELETE {old_slug}"]
+    assert _outcome(paths) == ("done", "")
+    new = _local(paths, SPEC_A)
+    assert new is not None and new["hash"] != old["hash"]
+    assert _retired_entries(paths) == [] and not os.path.lexists(_link(paths, old))
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["registration"], entry["store_slug"]) == ("registered", _slug_of(new)) and doc["leftovers"] == []
+
+
+def test_rotation_whose_add_and_recheck_get_no_answer_keeps_both_urls(
+    paths: Paths, caplog: pytest.LogCaptureFixture
+) -> None:
+    options = _options(SPEC_A)
+    gone = CallResult(False, 0, message="unreachable")
+    client = _landing_stub(paths, options, gone, gone)
+    old = _local(paths, SPEC_A)
+    assert old is not None
+    caplog.set_level(logging.INFO)
+    _request(paths, action="rotate")
+    _registrar(paths, options, client).run_due()
+    assert client.calls == ["GET", "POST", "GET"]
+    assert _outcome(paths) == ("failed", "add_unconfirmed")
+    new = _local(paths, SPEC_A)
+    assert new is not None and new["hash"] != old["hash"]
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink() and len(_retired_entries(paths)) == 1
+    assert _entry(_doc(paths, options), SPEC_A)["store_slug"] == _slug_of(old)
+    assert any("is not confirmed yet" in m for m in _messages(caplog, logging.WARNING))
+    assert not HEX32_RE.search(caplog.text)

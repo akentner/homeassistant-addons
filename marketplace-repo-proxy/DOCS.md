@@ -193,7 +193,11 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local rotate example-or
 - While add-ons installed from the old store repository exist, the Supervisor refuses the removal. The command prints
   `refused: in_use old store repository {slug} is still used by installed add-ons; ...` and exits with 1. The old store
   repository is reported as a leftover (reason `in_use`, registration `leftover`); its URL is revoked anyway.
-- A failed add changes nothing: the old URL stays registered and keeps serving (`error: add_failed`).
+- A rejected add changes nothing: the old URL stays registered and keeps serving (`error: add_failed`).
+- An add without an answer (timeout, lost connection) is not taken as a failure, because the Supervisor finishes an add
+  after the client gave up. The add-on reads the store list again: when the new URL is listed, the rotation goes on.
+  Otherwise the command prints `error: add_unconfirmed`, both URLs keep serving, and the next sync settles the rotation
+  (see `interrupted` in [Leftovers](#leftovers)). `mrp local status` shows the result.
 - Other errors: `repository_unknown`, `register_local_disabled` (rotation needs `register_local: true`),
   `not_registered` (no `local` user yet), `store_list_unavailable`, `rotation_pending` (an earlier rotation of this
   repository is not settled yet; see `interrupted` in [Leftovers](#leftovers)) and `remove_failed` (the removal failed

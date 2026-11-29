@@ -428,6 +428,16 @@ class Registrar:
                 "store: %s is no longer configured and its store repository is gone; local entry revoked", repository
             )
 
+    def _store_slugs(self) -> set[str] | None:
+        """Slugs of one fresh store list; None when the list is unavailable (also without a token)."""
+        try:
+            listing = self.client.list_repositories()
+        except SupervisorRefused:
+            return None
+        if not listing.ok or not isinstance(listing.data, list):
+            return None
+        return {item["slug"] for item in listing.data if isinstance(item, dict) and isinstance(item.get("slug"), str)}
+
     # --- operator requests (MRP-10) ---------------------------------------------------------------------------------
 
     def _request_files(self) -> tuple[list[Path], list[Path]]:
@@ -539,11 +549,7 @@ class Registrar:
             return "rejected", "not_registered"
         if self._retired_entries(spec):
             return "failed", "rotation_pending"  # the next pass settles the open rotation first
-        try:
-            listing = self.client.list_repositories()
-        except SupervisorRefused:
-            return "failed", "store_list_unavailable"
-        if not listing.ok or not isinstance(listing.data, list):
+        if self._store_slugs() is None:
             return "failed", "store_list_unavailable"
 
         current = self.state.repository(spec.slug) or {}
@@ -559,15 +565,27 @@ class Registrar:
         new_url = self.local_url(spec, new["hash"])
         new_slug = store_slug(new_url)
         new_masked = masked_store_url(self.base, spec.owner, spec.name, new["hash"])
+        outcome = "failed"  # a refused call was never sent
         try:
-            result = self.client.add_repository(new_url)
-        except SupervisorRefused as exc:
-            result = CallResult(False, 0, message=_refused_code(exc))
+            outcome = _add_outcome(self.client.add_repository(new_url))
+        except SupervisorRefused:
+            pass
         except Exception:
             self.access.undo_retire(spec.slug, LOCAL_USER, retired, specs=self.options.repositories)
             self.log.warning("store: rotation of %s failed; old registration kept", spec.slug)
             raise
-        if not (result.ok or result.duplicate):
+        if outcome == "unknown":
+            # No answer is not a "no": the Supervisor finishes an add after the client gave up. Look again; a URL
+            # that is still missing may land later, so nothing is rolled back and the next pass settles it.
+            listed = self._store_slugs()
+            if listed is not None and new_slug in listed:
+                outcome = "confirmed"
+        if outcome == "unknown":
+            self.log.warning(
+                "store: rotation of %s is not confirmed yet; both URLs serve until the next sync settles it", spec.slug
+            )
+            return "failed", "add_unconfirmed"
+        if outcome == "failed":
             self.access.undo_retire(spec.slug, LOCAL_USER, retired, specs=self.options.repositories)
             self.log.warning("store: rotation of %s failed; old registration kept", spec.slug)
             return "failed", "add_failed"
@@ -636,15 +654,9 @@ class Registrar:
                 return "rejected", "register_local_enabled"
             return "rejected", "not_registered"
 
-        try:
-            listing = self.client.list_repositories()
-        except SupervisorRefused:
+        present = self._store_slugs()
+        if present is None:
             return "failed", "store_list_unavailable"
-        if not listing.ok or not isinstance(listing.data, list):
-            return "failed", "store_list_unavailable"
-        present = {
-            item["slug"] for item in listing.data if isinstance(item, dict) and isinstance(item.get("slug"), str)
-        }
 
         refused = failed = False
         for slug, target in targets.items():
