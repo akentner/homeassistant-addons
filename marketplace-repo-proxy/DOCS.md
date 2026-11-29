@@ -147,9 +147,10 @@ repository then appears in **Settings → Add-ons → Add-on store** like any ad
 - The `local` user is listed by `mrp users list` like any user (source `system`), and `mrp users url {owner/repo} local`
   prints its full URL. Treat that URL as a secret like every store URL.
 - When the Supervisor cannot be reached, does not answer in time, cannot list the store or rejects the add, the
-  registration of the affected repositories is `error`, and the add-on log has one warning when the failure starts
-  (`store list unavailable: {cause}` or `store: registration of {owner/repo} failed: {reason}`). Serving and syncing go
-  on; the next cycle tries again.
+  registration of the affected repositories is `error`. The add-on log has one summary warning when the failure starts
+  (`store list unavailable: {cause}` or `store: registration of {owner/repo} failed: {reason}`), and one warning
+  `supervisor {METHOD} {path}: {status}` for every failed Supervisor call, in every cycle. Serving and syncing go on;
+  the next cycle tries again.
 - The URL contains the add-on's hostname. It stays the same across restarts, updates and backups, because `/data` keeps
   the hash. When the hostname changes while `/data` stays (for example a backup restored into an install of this add-on
   from another repository, or into a local copy), the add-on logs
@@ -185,8 +186,9 @@ Rotate the `local` URL when it has leaked, for example through a shared Supervis
 docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local rotate example-org/private-addons --yes
 ```
 
-- `mrp local rotate {owner/repo}` without `--yes` prints only the warning and `error: confirmation_required` and exits
-  with 1. The warning goes to standard error on every call, also with `--yes`.
+- `mrp local rotate {owner/repo}` without `--yes` changes nothing: it prints the warning, `error: confirmation_required`
+  and the hint `rerun with --yes to rotate`, and exits with 1. The warning goes to standard error on every call, also
+  with `--yes`.
 - With `--yes` the sync process creates a new `local` hash and adds the new URL to the store first. Right after that add
   it revokes the old URL, which answers 404 from the next request on. Then it tries to remove the old store repository
   (`DELETE /store/repositories/{slug}`).

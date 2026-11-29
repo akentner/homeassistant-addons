@@ -4,10 +4,11 @@ Single writer: the sync process. Every write is an atomic replace with mode 0600
 masked URLs only, never a full access hash, a full store URL or a token.
 
 Phase 3 interface (D-29): top-level `repositories`, one object per configured repository in options order, then one
-per unconfigured repository whose store repository is still recorded (`configured: false`). Each object starts with
-`repository`, `registration` (exactly one of REGISTRATION_STATES, D-28) and an optional `message` from fixed templates.
-Callers report facts (`in_store`, `error`); `registration` and `message` are recomputed from them on every write, so no
-code path can store another value or free text.
+per unconfigured repository whose store repository is still recorded (`configured: false`). Each object has
+`repository`, `registration` (exactly one of REGISTRATION_STATES, D-28) and an optional `message` from fixed templates;
+the file is written with sorted keys, so the position of a key means nothing. Callers report facts (`in_store`,
+`error`); `registration` and `message` are recomputed from them on every write, so no code path can store another
+value or free text.
 
 Supervisor text is never stored, anywhere in the document: it can embed a store URL and may echo any credential, and
 the exact-value redactor only guards the log. Callers pass one of DETAIL_CODES (plus the HTTP status); the texts in
