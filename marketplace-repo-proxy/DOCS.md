@@ -724,6 +724,12 @@ not an API for other tools, and its format may change.
   - A refused removal (add-ons are still installed from the store repository) makes the Supervisor log an error with a
     traceback and, with diagnostics enabled, send an error report. The add-on only causes this on an explicit
     `mrp local rotate` or `mrp local remove`, never in a loop.
+  - That error names the store repository by its full store URL, so the Supervisor log and the error report then contain
+    the URL with its access hash. The add-on cannot prevent or mask this: it masks the text only in its own log and
+    never stores it. After a rotation the URL in that error is already revoked. After a refused `mrp local remove` it
+    still serves: treat the Supervisor log (and a shared diagnostics report) like the URL itself. To avoid the refusal,
+    uninstall the add-ons installed from the store repository before `mrp local remove`; if the URL was exposed, rotate
+    it (see [Rotating the local URL](#rotating-the-local-url)).
 
 ## Limitations
 
