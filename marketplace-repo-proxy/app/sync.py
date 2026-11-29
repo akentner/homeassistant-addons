@@ -116,8 +116,13 @@ def run_cycle(
     log: logging.Logger,
     writer: StatusWriter,
     stop: threading.Event | None = None,
+    on_head_change: Callable[[str], None] | None = None,
 ) -> None:
-    """One pass over the configured repositories in options order; records every result in status.json."""
+    """One pass over the configured repositories in options order; records every result in status.json.
+
+    `on_head_change(key)` runs right after the record of a repository whose served head moved, before the next
+    repository is fetched.
+    """
     secrets = secret_forms(options.github_token)
     for spec in options.repositories:
         if stop is not None and stop.is_set():
@@ -137,6 +142,8 @@ def run_cycle(
             addons=list(outcome.addons),
             refs_changed=outcome.refs_changed,
         )
+        if on_head_change is not None and spec.key in writer.head_changes:
+            on_head_change(spec.key)
         if outcome.status == "ok":
             changed = ", changed" if outcome.refs_changed else ""
             log.info("sync %s: ok (%s @ %s%s)", spec.slug, outcome.branch, outcome.head, changed)
@@ -212,7 +219,10 @@ class SyncService:
         self.paths.trigger_file.unlink(missing_ok=True)
         self.writer.begin_cycle(reason)
         try:
-            run_cycle(self.paths, self.options, self.upstream, self.log, self.writer, self.stop)
+            run_cycle(
+                self.paths, self.options, self.upstream, self.log, self.writer, self.stop,
+                on_head_change=self._note_head_change,
+            )
         finally:
             self.writer.end_cycle(self.wall() + self.interval_seconds)
             self.next_due = self.clock() + self.interval_seconds
@@ -221,6 +231,16 @@ class SyncService:
                 self.registrar.after_cycle(self.writer.snapshot(), frozenset(self.writer.head_changes))
             except Exception as exc:  # a failing Supervisor or store pass never ends the sync loop
                 self.log.warning("store pass failed: %s", type(exc).__name__)
+
+    def _note_head_change(self, key: str) -> None:
+        """The store reload a moved head owes goes on record at once (a state write, no Supervisor call): a stop
+        during the rest of the cycle, the store pass or the reload call must not lose it."""
+        if self.registrar is None:
+            return
+        try:
+            self.registrar.note_head_changes((key,))
+        except Exception as exc:
+            self.log.warning("store reload not recorded: %s", type(exc).__name__)
 
     def run_forever(self) -> None:
         removed = cleanup_stale_tmp(self.paths)

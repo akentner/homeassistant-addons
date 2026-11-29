@@ -166,8 +166,9 @@ whose `local` URL was in the store. The log shows `store reload: ok` or `store r
 
 - At most one reload per `sync_interval`, also when `mrp sync` starts cycles more often. A change inside that window is
   deferred: the log shows `store reload: deferred until {UTC time}`, and the reload is sent when the window opens.
-- A deferred reload survives a restart (`reload.pending` in `/data/supervisor.json`). The first window after a start is
-  open, so it is sent after the first cycle.
+- An owed reload survives a restart (`reload.pending` in `/data/supervisor.json`). It is recorded as soon as the sync
+  has stored the new commit, before the rest of the cycle, the registration and the reload call, and is cleared only by
+  a successful reload. The first window after a start is open, so it is sent after the first cycle.
 - A failed reload stays owed and is retried when the next window opens.
 - The reload pulls every store repository of this Home Assistant, not only the add-on's own.
 - A repository that was just added needs no reload: the Supervisor cloned its current state during the add.

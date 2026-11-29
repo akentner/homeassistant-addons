@@ -260,12 +260,15 @@ def _service(
     cycles: list[dict] = []
     holder: dict = {}
 
-    def fake_run_cycle(paths_, options_, upstream_, log_, writer, stop=None):  # type: ignore[no-untyped-def]
+    def fake_run_cycle(  # type: ignore[no-untyped-def]
+        paths_, options_, upstream_, log_, writer, stop=None, on_head_change=None
+    ):
         cycles.append(
             {
                 "start": fake.now,
                 "reason": writer.snapshot()["sync"]["reason"],
                 "trigger": paths.trigger_file.exists(),
+                "on_head_change": on_head_change,
             }
         )
         if during is not None:
@@ -378,6 +381,14 @@ class StubRegistrar:
         self.error = error
         self.runs: list[float] = []
         self.cycles: list[frozenset] = []
+        self.noted: list[tuple] = []
+        self.note_error: Exception | None = None
+
+    def note_head_changes(self, head_changes) -> bool:  # type: ignore[no-untyped-def]
+        self.noted.append(tuple(head_changes))
+        if self.note_error is not None:
+            raise self.note_error
+        return True
 
     def work_due(self) -> bool:
         return self.due_at is not None and self.fake.now >= self.due_at
@@ -570,3 +581,67 @@ def test_valid_override_is_announced_and_reported(
     assert doc is not None
     assert doc["upstream_override"] is True
     assert doc["repositories"][0]["status"] == "fetch_failed"
+
+
+# --- WR-05, M5: a head change is put on record for the store reload as soon as it is written ---------------------
+
+
+def test_run_cycle_reports_a_head_change_right_after_its_record(tmp_path: Path) -> None:
+    bare = make_upstream(tmp_path, "o", "a", GOOD)
+    make_upstream(tmp_path, "o", "b", GOOD)
+    options = _options(RepoSpec("o", "a"), RepoSpec("o", "b"))
+    paths = Paths.under(tmp_path)
+    _cycle(tmp_path, options)  # a first-ever sync is no head change
+    commit(bare, {"NEW": "x\n"}, "update")
+    writer = StatusWriter(paths, options.repositories, True, 15)
+    writer.begin_cycle("interval")
+    seen: list[tuple[str, str, str]] = []
+
+    def hook(key: str) -> None:
+        doc = read_status(paths)
+        assert doc is not None
+        seen.append((key, _entry(doc, "o/a")["status"], _entry(doc, "o/b")["status"]))
+
+    sync.run_cycle(
+        paths, options, file_upstream(tmp_path), logging.getLogger("test.sync"), writer, on_head_change=hook
+    )
+    # o/a is written, o/b is not fetched yet: a stop from here on cannot lose the change
+    assert seen == [("o/a", "ok", "pending")]
+    assert writer.head_changes == {"o/a"}
+
+
+def test_head_change_is_noted_for_the_store_also_when_the_cycle_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeTime()
+    registrar = StubRegistrar(fake)
+    box: dict = {}
+
+    def during(number: int) -> None:
+        box["cycles"][-1]["on_head_change"]("o/good")
+
+    service, _, cycles = _service(tmp_path, fake, monkeypatch, during=during, max_cycles=1, registrar=registrar)
+    box["cycles"] = cycles
+    service.run_forever()
+    assert registrar.noted == [("o/good",)]
+    assert registrar.cycles == []  # the cycle set stop: no store pass, but the reload it owes is on record
+
+
+def test_failing_head_change_note_is_logged_and_the_cycle_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake = FakeTime()
+    registrar = StubRegistrar(fake)
+    registrar.note_error = OSError("disk full")
+    box: dict = {}
+
+    def during(number: int) -> None:
+        box["cycles"][-1]["on_head_change"]("o/good")
+
+    service, _, cycles = _service(tmp_path, fake, monkeypatch, during=during, max_cycles=1, registrar=registrar)
+    box["cycles"] = cycles
+    with caplog.at_level(logging.WARNING, logger="test.sync"):
+        service.run_forever()
+    assert len(cycles) == 1 and "end" in cycles[0]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == ["store reload not recorded: OSError"] and "disk full" not in caplog.text

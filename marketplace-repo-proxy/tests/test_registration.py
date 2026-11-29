@@ -2127,3 +2127,84 @@ def test_unconfigured_repository_whose_add_landed_after_a_client_error_becomes_l
     registrar.register_pass(_ok_status(SPEC_A))
     assert fake.calls()[sent:] == ["GET /store/repositories"]
     assert _doc(paths, options)["repositories"][1] == other  # unchanged facts keep their `last_checked`
+
+
+# WR-05, M5: an owed store reload is on record before any slow step and survives a stop
+
+
+def test_owed_reload_is_on_record_before_the_pass_and_survives_a_failing_pass(
+    paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options)
+    registrar = _gated(paths, options, client, Clock())
+    registrar.after_cycle(_status(a="ok"))
+    seen: list[bool] = []
+
+    def failing(status_doc: dict) -> None:
+        seen.append(_reload_doc(paths)["pending"])
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(registrar, "register_pass", failing)
+    with pytest.raises(RuntimeError):
+        registrar.after_cycle(_status(a="ok"), frozenset({SPEC_A.key}))
+    assert seen == [True]
+    assert client.calls.count("RELOAD") == 1 and _reload_doc(paths)["pending"] is False
+
+
+def test_owed_reload_is_on_record_during_the_reload_call(paths: Paths) -> None:
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options)
+    registrar = _gated(paths, options, client, Clock())
+    registrar.after_cycle(_status(a="ok"))
+    during: list[bool] = []
+    reload = client.reload_store
+
+    def watched() -> CallResult:
+        during.append(_reload_doc(paths)["pending"])
+        return reload()
+
+    client.reload_store = watched  # type: ignore[method-assign]
+    registrar.after_cycle(_status(a="ok"), frozenset({SPEC_A.key}))
+    assert during == [True] and _reload_doc(paths)["pending"] is False
+
+
+def test_restart_before_the_reload_decision_keeps_the_reload_owed(paths: Paths) -> None:
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options)
+    first = _gated(paths, options, client, Clock())
+    first.after_cycle(_status(a="ok"))
+    # The sync recorded a new head; the process stops before the pass and the reload decision
+    assert first.note_head_changes([SPEC_A.key.upper()]) is True
+    assert client.calls.count("RELOAD") == 0 and _reload_doc(paths)["pending"] is True
+    restarted_client = StubClient(client.listing)
+    restarted = _gated(paths, options, restarted_client, Clock())
+    restarted.after_cycle(_status(a="ok"), frozenset())  # the head equals the carried one: no change this time
+    assert restarted_client.calls == ["GET", "RELOAD"]
+    assert _reload_doc(paths)["pending"] is False
+
+
+def test_restart_during_the_reload_call_keeps_the_reload_owed(paths: Paths) -> None:
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options)
+    first = _gated(paths, options, client, Clock())
+    first.after_cycle(_status(a="ok"))
+
+    def killed() -> CallResult:
+        raise KeyboardInterrupt  # the process ends while the Supervisor still pulls
+
+    client.reload_store = killed  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        first.after_cycle(_status(a="ok"), frozenset({SPEC_A.key}))
+    assert _reload_doc(paths)["pending"] is True
+    restarted_client = StubClient(client.listing)
+    restarted = _gated(paths, options, restarted_client, Clock())
+    restarted.after_cycle(_status(a="ok"), frozenset())
+    assert restarted_client.calls == ["GET", "RELOAD"] and _reload_doc(paths)["pending"] is False
+
+
+def test_head_change_outside_the_store_owes_no_reload(paths: Paths) -> None:
+    options = _gate_options(SPEC_A, SPEC_B)
+    registrar = _gated(paths, options, StubClient(CallResult(True, 200, [])), Clock())
+    assert registrar.note_head_changes([SPEC_A.key, "example-org/unknown"]) is False
+    assert registrar.reload_pending is False and _reload_doc(paths)["pending"] is False

@@ -9,9 +9,11 @@ unconfigured repositories whose store slug is no longer listed and revokes their
 
 Store reload (MRP-09, D-08): after the pass, one `POST /store/reload` when the served head of a repository whose
 `local` URL was in the store before the pass changed (D-28: `in_store`, whatever the registration value). At most one
-reload per sync interval: a change inside a closed window sets `pending`, which `run_due` sends from the sync wait loop
-once the window opens. `pending` is persisted in /data/supervisor.json; the window clock is in memory, so the first
-window after a restart is open.
+reload per sync interval: a change inside a closed window stays `pending`, which `run_due` sends from the sync wait
+loop once the window opens. `pending` is persisted in /data/supervisor.json as soon as the sync has recorded the moved
+head (`note_head_changes`), before the rest of the cycle, the pass and the reload call, and is cleared only by a
+successful reload: a stop in between leaves the reload owed. The window clock is in memory, so the first window after
+a restart is open.
 
 Operator requests (MRP-10, D-02, D-03): `mrp` never calls the Supervisor. It writes
 `{supervisor_requests_dir}/{16 hex}.json` with exactly `id`, `action`, `repository`, `created`; `run_due` unlinks each
@@ -779,15 +781,32 @@ class Registrar:
         Only a head change of a repository whose URL was in the store before the pass counts; one added in this pass
         was cloned at its current head already.
         """
-        in_store_before = set()
+        changed = self.note_head_changes(head_changes)  # on record before the pass, which can be slow or fail
+        try:
+            self.register_pass(status_doc)
+        finally:
+            if changed or (self.reload_pending and self.window_open()):
+                self.request_reload()
+
+    def note_head_changes(self, head_changes: Iterable[str]) -> bool:
+        """Put the reload owed for head changes of repositories whose URL is in the store on record.
+
+        A state write only, never a Supervisor call. True when at least one of the changes counts.
+        """
+        in_store = set()
         for spec in self.options.repositories:
             current = self.state.repository(spec.slug)
             if current is not None and current.get("in_store") is True:
-                in_store_before.add(spec.key)
-        self.register_pass(status_doc)
-        changed = {key.lower() for key in head_changes} & in_store_before
-        if changed or (self.reload_pending and self.window_open()):
-            self.request_reload()
+                in_store.add(spec.key)
+        changed = bool({key.lower() for key in head_changes} & in_store)
+        if changed:
+            self._owe_reload()
+        return changed
+
+    def _owe_reload(self) -> None:
+        self.reload_pending = True
+        if self.state.reload_state()["pending"] is not True:
+            self.state.set_reload(pending=True)
 
     def work_due(self) -> bool:
         """True when the sync wait loop should wake for Supervisor work: a request file, or a pending reload whose
@@ -815,15 +834,14 @@ class Registrar:
         if self.window_open():
             self._send_reload()
             return
-        self.reload_pending = True
-        self.state.set_reload(pending=True)
+        self._owe_reload()
         remaining = self.interval_seconds - (self.clock() - (self.last_reload_at or 0.0))
         self.log.info("store reload: deferred until %s", utc_timestamp(self.wall() + remaining))
 
     def _send_reload(self) -> None:
         # The window closes before the call: an exception or a hung call never opens a reload storm (D-08)
         self.last_reload_at = self.clock()
-        self.reload_pending = True
+        self._owe_reload()  # on record before the call: a stop while the Supervisor pulls leaves the reload owed
         requested = utc_timestamp(self.wall())
         try:
             result = self.client.reload_store()
