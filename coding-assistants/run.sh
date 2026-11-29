@@ -7,7 +7,15 @@ bashio::log.level "${LOG_LEVEL}"
 # Persist /data directories for all coding assistants
 mkdir -p \
     /data/.config/opencode \
-    /data/.local/share/opencode
+    /data/.local/share/opencode \
+    /data/.local/state/herdr/client
+
+# Carry over saved machines and the selected machine if the old container files still exist.
+for state_file in endpoints.json endpoint-selection.json; do
+    if [[ -f "/root/.local/state/herdr/client/${state_file}" ]]; then
+        cp -pn "/root/.local/state/herdr/client/${state_file}" /data/.local/state/herdr/client/
+    fi
+done
 
 # Git config persistence — copy on first run, then symlink
 if [[ -f /root/.gitconfig ]] && [[ ! -f /data/.gitconfig ]]; then
@@ -111,6 +119,15 @@ ln -s /data/.claude.json /root/.claude.json
 export CODEX_HOME="/data/.codex"
 mkdir -p "${CODEX_HOME}"
 chmod 700 "${CODEX_HOME}"
+# Processes started without CODEX_HOME (e.g. a non-interactive SSH command: root's login shell is bash and does not
+# read /etc/profile.d there) fall back to $HOME/.codex. /root is part of the ephemeral container layer, so auth and
+# sessions written there are lost on restart: route it to /data like /root/.claude. A real directory left over from
+# such a process is merged into /data/.codex without overwriting existing files.
+if [[ -d /root/.codex && ! -L /root/.codex ]]; then
+    cp -an /root/.codex/. "${CODEX_HOME}/" || bashio::log.warning "Could not merge /root/.codex into ${CODEX_HOME}"
+fi
+rm -rf /root/.codex
+ln -s "${CODEX_HOME}" /root/.codex
 
 # Tool context for Claude Code and Codex — TOOLS.md is injected into the user-level /data/.claude/CLAUDE.md and
 # /data/.codex/AGENTS.md as a marked block that is rewritten on every start; all text outside the markers is
@@ -196,6 +213,19 @@ claude_mcp_merge() {
     return 1
 }
 
+# codex_mcp_merge JSON_OBJECT — merge MCP servers into Codex's config.toml (/data/.codex). Argument: one JSON object
+# mapping server name to {url} or {command, args, env}. The helper only appends tables that do not exist yet, so user
+# edits win, and leaves the file untouched on any error. Returns 1 after a warning (callers must test it: errexit).
+codex_mcp_merge() {
+    local target="${CODEX_HOME}/config.toml" count
+    count=$(jq -r 'length' <<< "$1" 2>/dev/null) || count="?"
+    if codex-mcp-merge "${target}" <<< "$1" > /dev/null; then
+        return 0
+    fi
+    bashio::log.warning "Could not merge MCP servers (${count} entries) into ${target}; leaving it untouched"
+    return 1
+}
+
 # MCP server auto-registration — merge addon config into OpenCode's opencode.json
 if jq -e '.mcp_servers | length > 0' /data/options.json > /dev/null 2>&1; then
     # OpenCode 2 format: mcp.servers = { name: { type: "local", command: [...] } }
@@ -228,6 +258,20 @@ if jq -e '.mcp_servers | length > 0' /data/options.json > /dev/null 2>&1; then
     ' /data/options.json)
     if claude_mcp_merge "${MCP_OBJ_CLAUDE}"; then
         bashio::log.info "Registered $(jq -r 'length' <<< "${MCP_OBJ_CLAUDE}") MCP server(s) in Claude Code config"
+    fi
+
+    # Codex format (config.toml): http -> url; everything else -> command/args/env
+    MCP_OBJ_CODEX=$(jq -c '
+        .mcp_servers
+        | map(if .type == "http"
+              then { (.name): { url: .url } }
+              else { (.name): { command: .command, args: (.args // []),
+                                env: ((.env // []) | map({ (.name): .value }) | add // {}) } }
+              end)
+        | add // {}
+    ' /data/options.json)
+    if codex_mcp_merge "${MCP_OBJ_CODEX}"; then
+        bashio::log.info "Registered $(jq -r 'length' <<< "${MCP_OBJ_CODEX}") MCP server(s) in Codex config"
     fi
 fi
 
@@ -283,6 +327,14 @@ if bashio::config.true 'zigbee2mqtt.enabled'; then
     }')
     if claude_mcp_merge "${Z2M_OBJ_CLAUDE}"; then
         bashio::log.info "Registered zigbee2mqtt MCP server in Claude Code config"
+    fi
+
+    # Codex (config.toml): explicit env as well, for the same reason as Claude
+    Z2M_OBJ_CODEX=$(jq -n --argjson env "${Z2M_ENV_JSON}" '{
+        zigbee2mqtt: { command: "node", args: ["/opt/mcp2zigbee2mqtt/dist/index.js"], env: $env }
+    }')
+    if codex_mcp_merge "${Z2M_OBJ_CODEX}"; then
+        bashio::log.info "Registered zigbee2mqtt MCP server in Codex config"
     fi
 
     # Inject MQTT env vars into profile scripts for use by other tools
@@ -372,6 +424,7 @@ PYEOF
 
     # Per connection: generate env-baked wrapper script + register as MCP server
     CLAUDE_MARIADB_COUNT=0
+    CODEX_MARIADB_COUNT=0
     while IFS= read -r entry; do
         name=$(echo "${entry}" | jq -r '.name')
         host=$(echo "${entry}" | jq -r '.host')
@@ -409,10 +462,17 @@ PYEOF
             '{ ($n): { type: "stdio", command: $cmd, args: [], env: {} } }')"; then
             CLAUDE_MARIADB_COUNT=$((CLAUDE_MARIADB_COUNT + 1))
         fi
+
+        # Register in Codex (config.toml); same wrapper, env stays empty
+        if codex_mcp_merge "$(jq -cn --arg n "${mcp_name}" --arg cmd "${mcp_script}" \
+            '{ ($n): { command: $cmd, args: [], env: {} } }')"; then
+            CODEX_MARIADB_COUNT=$((CODEX_MARIADB_COUNT + 1))
+        fi
     done < <(jq -c '.mycli.connections[]' /data/options.json)
 
     bashio::log.info "Registered ${CONNECTION_COUNT} mariadb-mcp server(s) in OpenCode config"
     bashio::log.info "Registered ${CLAUDE_MARIADB_COUNT} mariadb-mcp server(s) in Claude Code config"
+    bashio::log.info "Registered ${CODEX_MARIADB_COUNT} mariadb-mcp server(s) in Codex config"
 
     # Stash default-connection values for the late fish append (below)
     MYCLI_DEFAULT_HOST=$(jq -r --arg n "${MYCLI_DEFAULT}" '.mycli.connections[] | select(.name == $n) | .host' /data/options.json)
@@ -447,6 +507,7 @@ export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 export XDG_CONFIG_HOME="/data/.config"
 export XDG_DATA_HOME="/data/.local/share"
+export XDG_STATE_HOME="/data/.local/state"
 export CODEX_HOME="/data/.codex"
 export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
 EOF
@@ -476,6 +537,7 @@ fi
 export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
 export XDG_CONFIG_HOME="/data/.config"
 export XDG_DATA_HOME="/data/.local/share"
+export XDG_STATE_HOME="/data/.local/state"
 export HA_URL
 export HA_TOKEN
 export SUPERVISOR_TOKEN
@@ -526,6 +588,7 @@ set -x LANG en_US.UTF-8
 set -x LC_ALL en_US.UTF-8
 set -x XDG_CONFIG_HOME /data/.config
 set -x XDG_DATA_HOME /data/.local/share
+set -x XDG_STATE_HOME /data/.local/state
 set -x CODEX_HOME /data/.codex
 set -U fish_user_paths (string match -rv '^/homeassistant/(bin|scripts/bin)' $fish_user_paths)
 fish_add_path /root/.opencode/bin /root/.local/bin /usr/local/bin
@@ -595,11 +658,34 @@ for key_type in rsa ecdsa ed25519; do
     fi
 done
 
+# Link the directory so SSH updates via rename (for example ssh-keygen -R) stay on /data.
+install -d -m 700 /data/.ssh
+if [[ -d /root/.ssh && ! -L /root/.ssh ]]; then
+    if cp -an /root/.ssh/. /data/.ssh/; then
+        if ssh_backup=$(mktemp -d /root/.ssh-before-persistence.XXXXXX); then
+            mv /root/.ssh "${ssh_backup}/.ssh"
+        fi
+    else
+        bashio::log.warning "Could not migrate /root/.ssh; keeping the original directory"
+    fi
+fi
+if [[ ! -e /root/.ssh && ! -L /root/.ssh ]]; then
+    ln -s /data/.ssh /root/.ssh
+fi
+chmod 700 /root/.ssh /data/.ssh
+
 # Write authorized keys from addon config (one key per list entry)
-mkdir -p /root/.ssh
-chmod 700 /root/.ssh
-jq -r '.authorized_keys[]?' /data/options.json > /root/.ssh/authorized_keys
-chmod 600 /root/.ssh/authorized_keys
+if authorized_keys_tmp=$(mktemp /root/.ssh/.authorized_keys.XXXXXX); then
+    if ! { jq -r '.authorized_keys[]?' /data/options.json > "${authorized_keys_tmp}" \
+        && mv -fT "${authorized_keys_tmp}" /root/.ssh/authorized_keys; }; then
+        rm -f "${authorized_keys_tmp}"
+        bashio::log.error "Could not write SSH authorized_keys"
+        exit 1
+    fi
+else
+    bashio::log.error "Could not create temporary SSH authorized_keys file"
+    exit 1
+fi
 
 KEY_COUNT=$(wc -l < /root/.ssh/authorized_keys)
 if [[ "${KEY_COUNT}" -eq 0 ]]; then

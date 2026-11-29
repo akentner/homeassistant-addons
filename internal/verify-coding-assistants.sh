@@ -923,7 +923,7 @@ drift_compare() {
             echo "drift: Dockerfile ARG ${key} has no key in build.yaml args"
             rc=1
         }
-    done < <(grep -E '^ARG (HERDR|CODEX|OPENCODE)_[A-Z0-9_]+=' "${dockerfile}" | sed -E 's/^ARG ([A-Z0-9_]+)=.*/\1/')
+    done < <(grep -E '^ARG [A-Z0-9]+(_[A-Z0-9]+)*_(VERSION|SHA256_[A-Z0-9_]+|REF)=' "${dockerfile}" | sed -E 's/^ARG ([A-Z0-9_]+)=.*/\1/')
     return "${rc}"
 }
 
@@ -937,7 +937,9 @@ scenario_drift() {
     fi
     local key
     for key in HERDR_VERSION HERDR_SHA256_X86_64 HERDR_SHA256_AARCH64 HERDR_SUBAGENT_WATCH_REF HERDR_WEB_SERVICE_REF \
-        HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64; do
+        HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
+        HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
+        TEALDEER_VERSION LAZYGIT_VERSION; do
         assert_eq "build.yaml carries the pin ${key}" \
             "$(build_yaml_args "${by}" | grep -c "^${key}"$'\t')" "1"
     done
@@ -965,6 +967,12 @@ scenario_drift() {
         fail "negative control: a changed CODEX_SHA256_X86_64 did not fail the drift check"
     else
         pass "negative control: a changed CODEX_SHA256_X86_64 fails the drift check"
+    fi
+    sed -E 's/^(  YQ_SHA256_X86_64: ").*(")$/\1deadbeef\2/' "${by}" >"${tmp}/changed-yq-digest.yaml"
+    if drift_compare "${tmp}/changed-yq-digest.yaml" "${df}" >/dev/null; then
+        fail "negative control: a changed YQ_SHA256_X86_64 did not fail the drift check"
+    else
+        pass "negative control: a changed YQ_SHA256_X86_64 fails the drift check"
     fi
     grep -v '^  CODEX_VERSION:' "${by}" >"${tmp}/missing-codex.yaml"
     if drift_compare "${tmp}/missing-codex.yaml" "${df}" >/dev/null; then
@@ -1292,6 +1300,27 @@ scenario_herdr_attach() {
     else
         fail "ssh round trip produced no output (${line})"
     fi
+
+    # Write the same catalog format as machine add without requiring a remote Herdr server.
+    # shellcheck disable=SC2016
+    assert_ok "write Herdr catalog and SSH client fixtures through their normal paths" ca_exec herdr-attach bash -lc '
+        printf "%s\n" "Host verify-machine" "    HostName verify.example" > ~/.ssh/config
+        printf "verify.example %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" > ~/.ssh/known_hosts
+        jq -n '"'"'{version: 1, ssh: [{id: "0123456789abcdef0123456789abcdef", label: "Verify",
+            target: "verify-machine", session: "default", enabled: true}]}'"'"' \
+            > "${XDG_STATE_HOME}/herdr/client/endpoints.json"
+    '
+    restart_ca herdr-attach
+    wait_ca herdr-attach || return 0
+    out="$(ca_exec herdr-attach bash -lc 'herdr machine list --json')"
+    assert_match "saved Herdr machine is visible in a replacement container" "${out}" 'verify-machine'
+    assert_eq "SSH resolves the saved alias after container replacement" \
+        "$(ca_exec herdr-attach ssh -G verify-machine 2>/dev/null | awk '$1 == "hostname" {print $2}')" \
+        "verify.example"
+    assert_ok "SSH trusts the stored host after container replacement" \
+        ca_exec herdr-attach ssh-keygen -F verify.example
+    assert_ok "authorized_keys is regenerated from the configured options" \
+        ca_exec herdr-attach bash -c '[[ -f ~/.ssh/authorized_keys && ! -s ~/.ssh/authorized_keys ]]'
 
     # The previous multiplexer is gone: image and repository.
     assert_fail "the previous multiplexer is not installed in the image" \

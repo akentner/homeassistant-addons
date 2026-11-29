@@ -18,6 +18,10 @@ authorized_keys:
 
 At least one key is required to use SSH. The web terminal (ingress) is always available.
 
+For outbound SSH, the add-on stores `~/.ssh` under `/data/.ssh`. Host aliases in `~/.ssh/config`, trusted hosts in
+`~/.ssh/known_hosts` and client keys stored in that directory survive add-on updates. Add-on backups can therefore
+contain private SSH keys. The add-on regenerates `~/.ssh/authorized_keys` from the option above at startup.
+
 ### `terminal_font_size`
 
 Font size for the web terminal. Default: `16`.
@@ -137,8 +141,8 @@ zigbee2mqtt:
 
 Configures one or more MariaDB/MySQL connections for the bundled `mycli` client and `mcp-server-mysql` MCP server. When
 enabled, each connection becomes a DSN alias in `/data/.myclirc` (chmod 600) and an auto-registered MCP server
-(`mariadb-<name>`) for OpenCode and Claude Code. The active default connection is exposed as `MYCLI_HOST` / `MYCLI_PORT`
-/ `MYCLI_USER` / `MYCLI_PASSWORD` / `MYCLI_DATABASE` env vars in every shell.
+(`mariadb-<name>`) for OpenCode, Claude Code and Codex. The active default connection is exposed as `MYCLI_HOST` /
+`MYCLI_PORT` / `MYCLI_USER` / `MYCLI_PASSWORD` / `MYCLI_DATABASE` env vars in every shell.
 
 Connection names must match `[a-zA-Z0-9_-]+` and must be unique. Names are case-insensitive DSN aliases — pass them to
 mycli via `mycli -D <name>`. Without an explicit `default`, the first entry is used.
@@ -306,8 +310,7 @@ new as the image is never touched. Delete `/data/opencode/bin/opencode` to fall 
 ### Updating the bundled version
 
 Renovate opens a PR that bumps `OPENCODE_VERSION` in the `Dockerfile` and `build.yaml` (2.x releases only). It cannot
-update the digests: on that branch run `internal/update-opencode-pins.sh` (fetches the release asset digests with `gh`),
-then `make update-version ADDON=coding-assistants VERSION=<new add-on version>`.
+update the digests; see [Renovate PRs and pins](#renovate-prs-and-pins).
 
 ## Claude Code
 
@@ -376,6 +379,9 @@ visible in all others and keeps running after you disconnect.
   the session was emptied.
 - The add-on ships **no herdr configuration and no custom key bindings**: herdr runs with its defaults. If you want to
   change something, create `/data/.config/herdr/config.toml` yourself; it persists.
+- Remote machine profiles added with `herdr machine add` are saved in `/data/.local/state/herdr/client/endpoints.json`
+  and survive container replacement. If a previous container was already replaced and its machine list is gone, add the
+  machines again.
 - Restarting the add-on ends all programs running in the panes; herdr restores the saved layout (workspaces, tabs, panes
   and their directories) with fresh shells. Running processes and agent conversations are not carried over.
 
@@ -455,12 +461,19 @@ Codex (`codex`) uses the complete musl release package of [openai/codex](https:/
 The package lives in `/opt/codex`, including the code-mode host, exec server and bundled sandbox resources. The three
 executables are linked into `/usr/local/bin`; keep the package layout when updating them manually. State lives in
 `CODEX_HOME=/data/.codex` (mode 700, exported for web terminal, SSH and fish): `auth.json`, `config.toml`, `AGENTS.md`
-and the sessions. `sessions/` and `log/` are excluded from backups.
+and the sessions. `sessions/` and `log/` are excluded from backups. `/root/.codex` is a symlink to `/data/.codex`. Codex
+processes started without `CODEX_HOME` (for example a non-interactive SSH command such as a remote app-server: root's
+login shell is bash, which does not read `/etc/profile.d` there) would otherwise write to `/root/.codex`, which is lost
+on every restart together with the login and the sessions. A leftover real `/root/.codex` is merged into `/data/.codex`
+on start without overwriting files.
 
 - **Login:** `codex login --device-auth` (works without a browser in the container), or set the `openai_api_key` option.
 - **Tool context:** TOOLS.md is injected into `/data/.codex/AGENTS.md` as a marked block on every start; text outside
   the markers is preserved.
-- **MCP:** not synced yet. Add MCP servers to `~/.codex/config.toml` manually.
+- **MCP:** the `mcp_servers` option, the Zigbee2MQTT server and the `mariadb-<name>` servers of `mycli` are merged into
+  `/data/.codex/config.toml` on every start as `[mcp_servers.NAME]` tables (`http` entries as `url`, others as
+  `command`/`args`/`env`). Only tables that do not exist yet are appended: your own entries and settings win and the
+  rest of the file stays untouched. If the file cannot be parsed, it is left as is and a warning is logged.
 - **Sandbox:** bundled bubblewrap is included, but container restrictions can still prevent its mount operations. If it
   fails, run `codex --sandbox danger-full-access` or set `sandbox_mode = "danger-full-access"` in
   `~/.codex/config.toml`. The add-on writes no Codex sandbox or approval defaults.
@@ -470,8 +483,25 @@ and the sessions. `sessions/` and `log/` are excluded from backups.
 The version is pinned in the image: `CODEX_VERSION` and the two package SHA256 digests (`CODEX_SHA256_X86_64`,
 `CODEX_SHA256_AARCH64`) are `ARG` defaults in the `Dockerfile`, mirrored 1:1 in `build.yaml` (checked by
 `internal/verify-coding-assistants.sh drift`). Renovate opens a PR that bumps `CODEX_VERSION` in both files, but it
-cannot update the digests: on that branch run `internal/update-codex-pins.sh` (fetches the release asset digests with
-`gh`), then `make update-version ADDON=coding-assistants VERSION=<new add-on version>`.
+cannot update the digests; see [Renovate PRs and pins](#renovate-prs-and-pins).
+
+### Renovate PRs and pins
+
+Renovate (GitHub App, no `postUpgradeTasks`) only bumps the `*_VERSION` values in `build.yaml`. On every PR from a
+`renovate/*` branch of this repository that touches `coding-assistants/`, the workflow
+`.github/workflows/refresh-pins.yml` runs `internal/refresh-pins-ci.sh`:
+
+- `internal/update-tool-pins.sh`, `update-codex-pins.sh` and `update-opencode-pins.sh` (Dockerfile ARGs and SHA256
+  pins),
+- scenario `drift` of `internal/verify-coding-assistants.sh`,
+- add-on subpatch bump (`make update-version --no-tag` equivalent) plus a CHANGELOG entry, only when the PR has no
+  version bump yet,
+- one commit as `github-actions[bot]` pushed to the Renovate branch.
+
+Pushes with `GITHUB_TOKEN` start no workflows, so the last step dispatches `lint.yml` on the branch (`workflow_dispatch`
+is exempt); the run is attached to the new head commit. `gitIgnoredAuthors` in `.github/renovate.json` keeps Renovate
+rebasing the branch despite the bot commit (the workflow then runs again). For a bump outside Renovate run
+`BASE_REF=origin/main internal/refresh-pins-ci.sh` (needs `gh` auth) or the single scripts by hand.
 
 ### Updating herdr
 

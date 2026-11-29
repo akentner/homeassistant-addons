@@ -7,6 +7,61 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-6] - 2026-11-26
+
+### Changed
+
+- opencode 2.3.2 → 2.4.1 (SHA256 pin refreshed).
+- codex 0.171.0 → 0.172.0 (SHA256 pin refreshed).
+- delta 0.21.2 → 0.22.0 (SHA256 pin refreshed).
+- atuin 18.25.0 → 18.25.1 (SHA256 pin refreshed).
+
+## [1.3.3-5] - 2026-11-22
+
+### Fixed
+
+- Codex login and sessions were lost on every restart when Codex ran without `CODEX_HOME` (for example started by a
+  non-interactive SSH command): it then used `/root/.codex` in the ephemeral container layer. `/root/.codex` is now a
+  symlink to `/data/.codex`; files left in a real `/root/.codex` are merged into `/data/.codex` without overwriting.
+
+## [1.3.3-4] - 2026-11-22
+
+### Fixed
+
+- MCP servers from the `mcp_servers` option, the Zigbee2MQTT server and the `mariadb-<name>` servers of `mycli` are now
+  also registered in Codex (`/data/.codex/config.toml`), not only in OpenCode and Claude Code. Existing entries and user
+  settings are kept.
+
+## [1.3.3-3] - 2026-11-20
+
+### Changed
+
+- atuin 18.24.8 → 18.25.0 (SHA256 pin refreshed).
+
+## [1.3.3-2] - 2026-11-20
+
+### Changed
+
+- OpenCode 2.2.6 → 2.3.2 and Codex CLI 0.167.0 → 0.171.0 (SHA256 pins refreshed).
+
+## [1.3.3-1] - 2026-11-19
+
+### Fixed
+
+- Image build no longer fails when the unauthenticated GitHub API rate-limits the CI runner (yq download exited with
+  curl 22, so 1.3.3-0 was never published).
+
+### Changed
+
+- yq, ha CLI, ttyd, fff-mcp, eza, delta, difftastic, yazi, atuin, tealdeer and lazygit are pinned to a version with a
+  SHA256 check instead of resolving "latest" through the GitHub API (`internal/update-tool-pins.sh` refreshes the pins).
+
+## [1.3.3-0] - 2026-11-19
+
+### Fixed
+
+- Persist saved herdr machines and outbound SSH settings across add-on updates and restarts.
+
 ## [1.3.2-2] - 2026-11-18
 
 ### Changed
