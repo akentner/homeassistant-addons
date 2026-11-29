@@ -19,9 +19,17 @@ with no upstream project, so every entry is add-on specific.
   add-ons installed from the old store repository get no updates until they are reinstalled) and
   `mrp local remove {owner/repo}`; a store repository is never removed automatically and never by force
 - Leftover reporting (`in_use`, `error`, `interrupted`, `orphaned`) in the log, in `mrp local status` and in
-  `/data/supervisor.json`
+  `/data/supervisor.json`. A failed `mrp local remove` (`error: remove_failed`) is reported as a leftover with the
+  reason `error`, so the registration of that repository shows `leftover`
+- Open rotations: a rotation whose add gets no answer from the Supervisor answers `error: add_unconfirmed` and stays
+  open. Both URLs keep serving until the store list settles it, and it is rolled back no earlier than two sync intervals
+  after its start. A second `mrp local rotate` meanwhile answers `error: rotation_pending`. Open rotations are listed in
+  `rotations[]` of `/data/supervisor.json`
 - `/data/supervisor.json` contract for the management page of a later version, with the registration status values
   `registered`, `missing`, `leftover` and `error`
+- `/data/supervisor.json` never holds Supervisor error text: `supervisor.last_error` is a fixed code (`timeout`,
+  `unreachable` or `http_error`), and `reload.message` and `leftovers[].message` are fixed English texts. The
+  Supervisor's own text goes to the add-on log only, with access hashes masked
 - Fake Supervisor container in `internal/verify-marketplace-repo-proxy.sh`, which proves registration, store reload,
   rotation, removal, leftovers and token hygiene in the built image
 - Documentation of the store registration, the `supervisor.json` contract and the manager role in [DOCS.md](DOCS.md)
