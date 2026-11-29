@@ -6,8 +6,8 @@ redirect and sends the token as an unredirected header. The transport lives in o
 (`SupervisorClient._send`), so a Unix-socket transport can replace it later without touching the callers.
 
 Each sent request writes exactly one log line `supervisor {METHOD} {template}: {status}` with the path template, never
-the filled path, the request body or the response body. Supervisor messages embed full store URLs; `mask_text` masks
-them before they reach a log line or a state file.
+the filled path, the request body or the response body; it is a warning unless the call succeeded. Supervisor
+messages embed full store URLs; `mask_text` masks them before they reach a log line. They never reach a state file.
 """
 
 from __future__ import annotations
@@ -170,8 +170,13 @@ class SupervisorClient:
             raise self._refuse("invalid_body")
         data = json.dumps(body).encode("utf-8") if body is not None else None
         result = self._send(method, path, data, TIMEOUTS[(method, template)])
-        outcome = str(result.status) if result.status else result.message
-        level = logging.INFO if 200 <= result.status < 300 else logging.WARNING
+        if not result.status:
+            outcome = result.message
+        elif 200 <= result.status < 300 and not result.ok:
+            outcome = f"{result.status} (invalid body)"  # a 2xx that is not the envelope is a failure for callers
+        else:
+            outcome = str(result.status)
+        level = logging.INFO if result.ok else logging.WARNING
         self._log.log(level, "supervisor %s %s: %s", method, template, outcome)
         return result
 

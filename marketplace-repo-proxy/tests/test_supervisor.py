@@ -322,6 +322,36 @@ def test_one_log_line_per_sent_request(fake, caplog: pytest.LogCaptureFixture) -
     assert not any(url in line for line in lines)
 
 
+@pytest.mark.parametrize("handler", [_PlainText, _Empty])
+def test_2xx_without_the_envelope_is_logged_as_a_warning(
+    handler: type[http.server.BaseHTTPRequestHandler], caplog: pytest.LogCaptureFixture
+) -> None:
+    """IN-05: the level follows the outcome, not the HTTP status alone."""
+    log = logging.getLogger("mrp.supervisor")
+    with _Server(handler) as server, caplog.at_level(logging.DEBUG, logger="mrp.supervisor"):
+        result = SupervisorClient(_token(), base=server.base, log=log).list_repositories()
+    assert (result.ok, result.status) == (False, 200)
+    (record,) = [r for r in caplog.records if r.name == "mrp.supervisor"]
+    assert record.levelno == logging.WARNING
+    assert record.getMessage() == "supervisor GET /store/repositories: 200 (invalid body)"
+
+
+def test_log_level_follows_the_outcome(fake, caplog: pytest.LogCaptureFixture) -> None:
+    state, base = fake
+    client = _client(state, base)
+    url = _store_url()
+    with caplog.at_level(logging.DEBUG, logger="mrp.supervisor"):
+        client.list_repositories()
+        client.add_repository(url)
+        client.add_repository(url)
+    levels = [(r.levelno, r.getMessage()) for r in caplog.records if r.name == "mrp.supervisor"]
+    assert levels == [
+        (logging.INFO, "supervisor GET /store/repositories: 200"),
+        (logging.INFO, "supervisor POST /store/repositories: 200"),
+        (logging.WARNING, "supervisor POST /store/repositories: 409"),
+    ]
+
+
 def test_read_token_prefers_supervisor_token() -> None:
     first, second = _token(), _token()
     assert TOKEN_ENVS == ("SUPERVISOR_TOKEN", "HASSIO_TOKEN")
