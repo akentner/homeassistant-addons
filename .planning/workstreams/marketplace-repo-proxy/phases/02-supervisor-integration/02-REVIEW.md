@@ -404,10 +404,11 @@ example one sync interval) with the code `expired`.
 
 ## Disposition
 
-Recorded 2026-11-29 after two fix runs on `feat/marketplace-repo-proxy-p2`. The table covers this review, the
-independent Codex review (`02-REVIEW-CODEX.md`, IDs H1-H3, M1-M6, L1) and the Codex verification of the first fix run
-(`02-REVIEW-CODEX-FIXES.md`, IDs F1-F5). Both fix scopes were approved by the user; every code fix has its own commit
-with a test that failed before the change.
+Recorded 2026-11-29 after three fix runs on `feat/marketplace-repo-proxy-p2`. The table covers this review, the
+independent Codex review (`02-REVIEW-CODEX.md`, IDs H1-H3, M1-M6, L1) and the Codex verification of the fix runs
+(`02-REVIEW-CODEX-FIXES.md`: IDs F1-F5, and the section "Round 2"). All fix scopes were approved by the user; every
+code fix has its own commit with a test that failed before the change. The third run was the last one: what is still
+open is listed as deferred or as a remaining risk.
 
 | This review | Codex | Disposition | Commit | What was done |
 | --- | --- | --- | --- | --- |
@@ -433,27 +434,38 @@ with a test that failed before the change.
 | - | F4 | fixed | `a140af1` | A leftover is recorded with `revoked: false` and flipped after the revoke; every start and pass sets the flag from the access state. |
 | - | F5 | deferred to Phase 3 | - | A pending rotation is not shown by `mrp local status`. The management page of Phase 3 shows it; the data is in `rotations[]` of `/data/supervisor.json`. |
 | - | - | documented | `82d0dfd` | CHANGELOG.md, section 0.1.0-2: request codes `add_unconfirmed` and `rotation_pending`, fixed codes and texts in `supervisor.json`, `error` leftover of a failed explicit removal. No version bump. |
+| - | F1, round 2 (high) | fixed | `6142c14` | The rotation record holds `last_attempt`. The rollback deadline is two sync intervals after the latest add; the add is repeated only within two intervals after the start and never while the latest one may be in flight for the client (180 s). A given-up candidate keeps a tombstone: a slug that appears in a later list becomes an `interrupted` leftover that `mrp local remove` targets; the tombstone is dropped then, or when a list shows the slug absent seven days after the rollback. The boundary test goes through the late commit and the next successful list. |
+| - | round 2, low 1 | fixed | `d9a4ef9` | The `missing` row of an unconfigured repository says `No longer configured; not in the store` instead of promising an add. |
+| - | round 2, low 2 | deferred | - | A failed write of the reload debt is caught and logged; the new head is then still written, and a stop before the next pass can lose that reload. |
+| - | round 2, low 3 | deferred | - | The `revoked` flag of a leftover follows the access entry, not the serving link. If the entry is written and the unlink fails while the process survives, a later pass marks a link revoked that still serves until the next tree reconcile. |
 
 Verification of the fix run:
 
 - First run: `pytest` passed with 477 tests (436 before the run); `internal/verify-marketplace-repo-proxy.sh` passed
   (160 checks, 0 failures) on an image built from the tree at `4df1ead` plus the verify-script change of `dc979b7`.
-- Second run: `pytest` passes with 496 tests, repeated three times without a flaky result;
+- Second run: `pytest` passed with 496 tests; `internal/verify-marketplace-repo-proxy.sh` passed (160 checks,
+  0 failures) on an image built from the tree at `82d0dfd`.
+- Third run: `pytest` passes with 502 tests, repeated three times without a flaky result;
   `internal/verify-marketplace-repo-proxy.sh` passes (160 checks, 0 failures) on an image built from the tree at
-  `82d0dfd`, which holds every code change of both runs.
+  `d9a4ef9`, which holds every code change of all three runs.
 
 The three open points of the first run are closed: the rollback of an open rotation is time-bound (F1), the reload
 debt is written before the head (F3), and the second part of M4 is decided as won't fix.
 
-Remaining risks after the second run:
+Remaining risks after the third run:
 
-- The time bound of an open rotation uses the wall clock (`started` against the current time). A clock that jumps
-  forward by more than two sync intervals between the start of a rotation and the next pass ends the wait early.
-- Before the bound, the pass sends the add again for a repository that wants a registration. How the Supervisor
-  treats a second add of the same URL while the first one still runs is not verified against a real Supervisor; the
-  add-on no longer acts on a rejection of that repeat.
-- `rotations[]` and the row of an unconfigured repository with `store_slug: null` are additions to
-  `/data/supervisor.json`; Phase 3 was built before them and should be checked against both.
+- The deadlines of an open rotation and of a tombstone use the wall clock. A clock that jumps forward between the
+  latest add and the next pass ends the wait early; the tombstone then still catches a late commit, unless the jump
+  exceeds seven days.
+- A candidate that commits more than seven days after its rollback is not noticed. The Supervisor gives no bound
+  for an add it still runs; seven days is the agreed retention.
+- The add is repeated only during the first two sync intervals of a rotation, so that the deadline cannot move
+  forever. A rotation whose first add was lost and whose repository only syncs `ok` later than that is rolled back
+  and has to be requested again.
+- How the Supervisor treats a second add of the same URL while the first one still runs is not verified against a
+  real Supervisor; the add-on no longer acts on a rejection of that repeat.
+- `rotations[]`, `tombstones[]` and the row of an unconfigured repository with `store_slug: null` are additions to
+  `/data/supervisor.json`; Phase 3 was built before them and should be checked against them.
 - Nothing ran against a real Supervisor. The live E2E (02-07) should include one rotation.
 
 ---

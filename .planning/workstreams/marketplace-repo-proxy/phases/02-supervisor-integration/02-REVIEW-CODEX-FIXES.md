@@ -84,3 +84,34 @@ fake-Supervisor probes ran in temporary snapshots. `git diff --check aab7765..HE
   `mrp local status`, and test the status output immediately after `add_unconfirmed`.
 
 Docker, the repository verify scripts, and production Supervisor behavior were outside the verification run.
+
+## Round 2
+
+**Verdict: blocking.** Reviewed only F1–F4 over `e3c4e7a..26fb323`. All 496 tests and
+`git diff --check e3c4e7a..26fb323` passed. A separate fake-Supervisor probe reproduced the blocker below.
+
+| Finding | Verdict | Verification |
+| --- | --- | --- |
+| F1 | **Partially fixed** | The durable candidate survives a restart, disabling registration and an answered rejection of a retry. A retry near the rollback deadline can still land after the proxy discards the candidate. |
+| F2 | **Fixed for the reported path** | A listed candidate for an unconfigured repository becomes a leftover and can be removed explicitly. The row survives a restart with `store_slug: null` while a rotation or leftover names it. Candidate tracking still shares F1's expiry rule. |
+| F3 | **Fixed for a hard stop between writes** | The head-change hook precedes the durable head write. The tests cover the on-disk ordering and a stop between writes. |
+| F4 | **Fixed for the reported interruption** | The pre-revoke leftover starts with `revoked: false`. Successful revoke flips it, and startup reconciliation corrects an interruption after access removal but before the flag write. |
+
+### High · A late retry can outlive the rollback deadline
+
+- **Location** `marketplace-repo-proxy/app/registration.py:356`, `:365`, and `:387`.
+- **Failure** A pass can send another POST just before the two-interval deadline, while expiry stays anchored to
+  the original `started`. When the retry's outcome is unknown, the next fresh GET can miss it and trigger rollback.
+  A shielded POST may still commit afterwards. In the probe, a retry was sent one second before expiry, returned
+  a timeout, and became visible after the next pass rolled back. The new URL no longer served, its rotation record
+  and leftover were absent, and `mrp local remove` could not target it. The existing boundary test sends this same
+  near-deadline retry but stops before simulating its late commit.
+- **Fix** Stop resending while an earlier POST may be in flight, or persist a deadline tied to the latest attempt.
+  If the server cannot guarantee a completion bound, retain a candidate record for late commits after rollback.
+  Extend the boundary test through the next successful list after the late commit.
+
+Lower-severity notes
+
+- **Low** An unconfigured row kept only by an absent candidate can show the generic `missing` message promising a future add even though it is no longer configured. `marketplace-repo-proxy/app/supervisor_state.py:118`.
+- **Low** A failed reload-debt write is caught and the new head can still be persisted. The retry within the same process usually covers it, but a stop before that retry can still lose debt. `marketplace-repo-proxy/app/sync.py:226`.
+- **Low** Revoked-flag reconciliation checks access labels rather than the serving link. If the access document is written and unlink fails while the process survives, a later pass can mark a still-serving link revoked. `marketplace-repo-proxy/app/registration.py:539`, `marketplace-repo-proxy/app/access.py:233`.
