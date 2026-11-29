@@ -36,7 +36,11 @@ export default {
   "mrp.reg.leftover": "Leftover",
   "mrp.reg.error": "Error",
   "mrp.reg.leftover_note":
-    "Leftover: the local add-on store still lists an earlier store URL of this repository. Remove that entry from the add-on store's repository list once no installed add-on uses it.",
+    "Leftover: the local add-on store still lists a store URL of this repository that the add-on has not removed (an earlier URL, or one whose removal failed). Run `mrp local status` for the details, and remove the entry once no installed add-on uses it.",
+  "mrp.reg.rotation": "Rotation open",
+  "mrp.reg.rotation_since": "since {time}",
+  "mrp.reg.rotation_note":
+    "Rotation open: the add-on has sent a new local store URL to the Supervisor, but the store list has not confirmed it yet. The old and the new URL both keep serving until a later sync settles it; another `mrp local rotate` is refused until then.",
 
   "mrp.status.pending": "Pending",
   "mrp.status.ok": "OK",

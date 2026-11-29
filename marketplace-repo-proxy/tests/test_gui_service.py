@@ -1,10 +1,11 @@
 """GUI service layer: token-free options, overview from status.json, registration reader, build version, Sync now,
 the access actions (list, add, URLs, revoke, rotate) on AccessStore and the last fetch per user (read-only).
 
-Registration fixtures document the interface Phase 2 has to meet (D-19): /data/supervisor.json is a JSON object whose
+Registration fixtures document the interface Phase 2 meets (D-19): /data/supervisor.json is a JSON object whose
 `repositories` list holds one object per repository with `repository` (`owner/repo`, matched case-insensitively),
-`registration` (one of `registered`, `missing`, `leftover`, `error`) and an optional `message`; every other key is
-ignored, and a missing or unreadable file, a repository without an entry or any other state mean "no data".
+`registration` (one of `registered`, `missing`, `leftover`, `error`) and an optional `message`. An open rotation of
+`rotations[]` adds `rotation` to that repository's value (F5), never a fifth state. Every other key is ignored, and a
+missing or unreadable file, a repository without an entry or any other state mean "no data".
 """
 
 from __future__ import annotations
@@ -258,6 +259,176 @@ def test_registration_detail_masks_hash_and_is_cut(paths: Paths) -> None:
     detail = rows_by_repo(service(paths).overview())[REPO]["registration"]["detail"]
     assert not HEX32.search(detail)
     assert len(detail) == 200
+
+
+# A complete Phase 2 document as DOCS.md "All fields" shows it (placeholders only).
+FULL_DOC = {
+    "schema": 1,
+    "updated": "2026-11-18T12:30:07Z",
+    "register_local": True,
+    "hostname": "host-marketplace-repo-proxy",
+    "supervisor": {"last_contact": "2026-11-18T12:30:05Z", "last_status": 0, "last_error": "unreachable"},
+    "reload": {"last_requested": None, "last_result": "failed", "pending": True, "message": "The Supervisor answered HTTP 400"},
+    "repositories": [
+        {
+            "repository": REPO,
+            "registration": "leftover",
+            "message": "1 old store repository left (error); see mrp local status",
+            "configured": True,
+            "in_store": True,
+            "error": None,
+            "error_status": None,
+            "store_slug": "0123abcd",
+            "masked_url": "http://host-marketplace-repo-proxy:8080/repo/example-org/private-addons/3f9c…",
+            "registered_at": "2026-11-18T12:20:00Z",
+            "last_checked": "2026-11-18T12:30:05Z",
+        },
+        {
+            "repository": "example-org/dropped",
+            "registration": "leftover",
+            "message": "No longer configured; its store repository is still listed",
+            "configured": False,
+            "in_store": True,
+            "error": None,
+            "error_status": None,
+            "store_slug": None,
+            "masked_url": "",
+            "registered_at": None,
+            "last_checked": None,
+        },
+    ],
+    "leftovers": [
+        {
+            "repository": REPO,
+            "store_slug": "0123abcd",
+            "user": "local",
+            "masked_url": "",
+            "since": "2026-11-18T12:20:00Z",
+            "reason": "error",
+            "message": "The Supervisor answered HTTP 500",
+            "revoked": False,
+        }
+    ],
+    "requests": [
+        {"id": "0" * 16, "action": "remove", "repository": REPO, "result": "failed", "code": "remove_failed", "finished": "2026-11-18T12:20:01Z"}
+    ],
+    "rotations": [],
+    "tombstones": [
+        {"repository": REPO, "store_slug": "feedbeef", "masked_url": "", "rolled_back": "2026-11-17T09:00:00Z"}
+    ],
+}
+
+
+def _rotation(repository: str = REPO, **over: object) -> dict:
+    entry = {
+        "repository": repository,
+        "store_slug": "c0dec0de",
+        "old_slug": "0123abcd",
+        "masked_url": "http://host-marketplace-repo-proxy:8080/repo/example-org/private-addons/77aa…",
+        "started": "2026-11-18T12:25:00Z",
+        "last_attempt": "2026-11-18T12:25:00Z",
+    }
+    entry.update(over)
+    return entry
+
+
+def test_registration_full_phase2_document(paths: Paths) -> None:
+    """Fixed codes, tombstones, a failed removal as leftover and an unconfigured row: nothing breaks, nothing leaks."""
+    write_supervisor(paths, FULL_DOC)
+    assert read_registration(paths) == {
+        REPO: {"state": "leftover", "detail": "1 old store repository left (error); see mrp local status"}
+    }
+    row = rows_by_repo(service(paths).overview())[REPO]
+    assert row["registration"] == {"state": "leftover", "detail": "1 old store repository left (error); see mrp local status"}
+    assert "feedbeef" not in json.dumps(service(paths).overview())
+
+
+def test_registration_unconfigured_rows_are_skipped(paths: Paths) -> None:
+    write_supervisor(
+        paths,
+        {
+            "repositories": [
+                {"repository": REPO, "registration": "leftover", "configured": False, "store_slug": None},
+                {"repository": OTHER, "registration": "missing", "configured": True},
+            ]
+        },
+    )
+    assert read_registration(paths) == {OTHER: {"state": "missing"}}
+    assert rows_by_repo(service(paths).overview())[REPO]["registration"] is None
+
+
+def test_registration_rotation_is_added_without_a_new_state(paths: Paths) -> None:
+    doc = {
+        "repositories": [{"repository": REPO, "registration": "registered"}, {"repository": OTHER, "registration": "missing"}],
+        "rotations": [_rotation()],
+    }
+    write_supervisor(paths, doc)
+    assert read_registration(paths) == {
+        REPO: {"state": "registered", "rotation": {"started": "2026-11-18T12:25:00Z"}},
+        OTHER: {"state": "missing"},
+    }
+    rows = rows_by_repo(service(paths).overview())
+    assert rows[REPO]["registration"] == {"state": "registered", "rotation": {"started": "2026-11-18T12:25:00Z"}}
+    assert rows[OTHER]["registration"] == {"state": "missing"}
+    # no slug, no URL and no hash reaches the page
+    dump = json.dumps(service(paths).overview())
+    assert "c0dec0de" not in dump and "0123abcd" not in dump and "77aa" not in dump
+
+
+@pytest.mark.parametrize(
+    "rotations",
+    [
+        "x",
+        {"repository": REPO},
+        ["x", 7, None, [], {}, {"repository": 7}, {"repository": "no-slash"}, {"repository": "a/b/c"}],
+        [_rotation("example-org/unknown")],
+    ],
+    ids=["string", "object", "malformed_entries", "no_row_for_repository"],
+)
+def test_registration_malformed_rotations_are_ignored(paths: Paths, rotations: object) -> None:
+    write_supervisor(paths, {"repositories": [{"repository": REPO, "registration": "registered"}], "rotations": rotations})
+    assert read_registration(paths) == {REPO: {"state": "registered"}}
+    assert rows_by_repo(service(paths).overview())[REPO]["registration"] == {"state": "registered"}
+
+
+@pytest.mark.parametrize("started", [None, 5, "", "yesterday", "2026-11-18 12:25:00", "2026-11-18T12:25:00+00:00"])
+def test_registration_rotation_without_a_valid_start_time(paths: Paths, started: object) -> None:
+    write_supervisor(
+        paths,
+        {"repositories": [{"repository": REPO, "registration": "registered"}], "rotations": [_rotation(started=started)]},
+    )
+    assert read_registration(paths) == {REPO: {"state": "registered", "rotation": {"started": ""}}}
+    assert rows_by_repo(service(paths).overview())[REPO]["registration"]["rotation"] == {"started": ""}
+
+
+def test_registration_rotation_missing_start_key_and_first_entry_wins(paths: Paths) -> None:
+    bare = {"repository": REPO}
+    write_supervisor(
+        paths,
+        {
+            "repositories": [{"repository": REPO, "registration": "error"}],
+            "rotations": [bare, _rotation("EXAMPLE-ORG/PRIVATE-ADDONS", started="2026-11-18T12:26:00Z")],
+        },
+    )
+    assert read_registration(paths) == {REPO: {"state": "error", "rotation": {"started": ""}}}
+
+
+def test_registration_rotation_of_an_unconfigured_repository_has_no_row(paths: Paths) -> None:
+    write_supervisor(
+        paths,
+        {
+            "repositories": [{"repository": REPO, "registration": "leftover", "configured": False}],
+            "rotations": [_rotation()],
+        },
+    )
+    assert read_registration(paths) == {}
+
+
+def test_registration_patched_reader_malformed_rotation(paths: Paths) -> None:
+    svc = service(paths, registration=lambda _p: {REPO: {"state": "registered", "rotation": "x"}})
+    assert rows_by_repo(svc.overview())[REPO]["registration"] == {"state": "registered"}
+    svc = service(paths, registration=lambda _p: {REPO: {"state": "registered", "rotation": {"started": "x"}}})
+    assert rows_by_repo(svc.overview())[REPO]["registration"] == {"state": "registered", "rotation": {"started": ""}}
 
 
 # --- build version (D-30) -------------------------------------------------------------------------------------------

@@ -270,6 +270,50 @@ test("registration: each of the four states renders its own text", async () => {
   render(null, root);
 });
 
+test("registration: an open rotation shows its own badge and note next to the unchanged state", async () => {
+  const rotating = repo({ registration: { state: "registered", rotation: { started: "2026-11-18T11:00:00Z" } } });
+  setRoutes({ overview: async () => reply(200, overview({ repositories: [rotating, repo({ repository: "example-org/b", registration: { state: "registered" } })] })) });
+  const root = await mountView();
+  const td = cell(root, "example-org/private-addons", REG_TITLE());
+  const badges = cls(td, "badge").map((b) => b.textContent.trim());
+  assert.deepEqual(badges, [en["mrp.reg.registered"], en["mrp.reg.rotation"]]);
+  assert.ok(td.textContent.includes(en["mrp.reg.rotation_since"].replace("{time}", formatRelative(Date.UTC(2026, 10, 18, 11, 0), "en", NOW))));
+  assert.ok(visibleText(root).includes(en["mrp.reg.rotation_note"]));
+  // the other row has no rotation badge, and the leftover note is not shown for a rotation
+  assert.deepEqual(cls(cell(root, "example-org/b", REG_TITLE()), "badge").map((b) => b.textContent.trim()), [en["mrp.reg.registered"]]);
+  assert.ok(!visibleText(root).includes(en["mrp.reg.leftover_note"]));
+  render(null, root);
+});
+
+test("registration: a rotation without a start time still shows the badge, and no rotation shows no note", async () => {
+  const rotating = repo({ registration: { state: "missing", rotation: { started: "" } } });
+  setRoutes({ overview: async () => reply(200, overview({ repositories: [rotating] })) });
+  const root = await mountView();
+  const td = cell(root, "example-org/private-addons", REG_TITLE());
+  assert.deepEqual(cls(td, "badge").map((b) => b.textContent.trim()), [en["mrp.reg.missing"], en["mrp.reg.rotation"]]);
+  assert.ok(!td.textContent.includes(en["mrp.reg.rotation_since"].split(" {time}")[0]), td.textContent);
+  render(null, root);
+
+  setRoutes({ overview: async () => reply(200, overview({ repositories: [repo({ registration: { state: "registered" } })] })) });
+  const plain = await mountView();
+  assert.ok(!visibleText(plain).includes(en["mrp.reg.rotation_note"]));
+  render(null, plain);
+});
+
+test("registration: a malformed rotation value renders no rotation badge", async () => {
+  const rows = [
+    repo({ registration: { state: "registered", rotation: "x" } }),
+    repo({ repository: "example-org/b", registration: { state: "registered", rotation: null } }),
+  ];
+  setRoutes({ overview: async () => reply(200, overview({ repositories: rows })) });
+  const root = await mountView();
+  for (const name of ["example-org/private-addons", "example-org/b"]) {
+    assert.deepEqual(cls(cell(root, name, REG_TITLE()), "badge").map((b) => b.textContent.trim()), [en["mrp.reg.registered"]]);
+  }
+  assert.ok(!visibleText(root).includes(en["mrp.reg.rotation_note"]));
+  render(null, root);
+});
+
 // ---- branch source and add-on names ----
 
 test("branch source comes from the literal key map and add-on names render as text next to the count", async () => {
@@ -348,6 +392,10 @@ for (const [name, rows] of [
   [
     "registration data",
     [repo({ registration: { state: "leftover", detail: "x" } }), repo({ repository: "example-org/b", registration: null })],
+  ],
+  [
+    "an open rotation",
+    [repo({ registration: { state: "registered", rotation: { started: "2026-11-18T11:00:00Z" } } })],
   ],
 ]) {
   test(`a11y: named controls and scoped table headers with ${name}`, async () => {

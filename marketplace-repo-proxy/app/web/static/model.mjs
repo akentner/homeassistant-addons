@@ -62,6 +62,14 @@ export function registrationKey(state) {
   return has(REGISTRATION_KEYS, state) ? REGISTRATION_KEYS[state] : null;
 }
 
+// An open rotation of the repository's local store URL (F5, rotations[] of supervisor.json). It is a flag next to the
+// registration state, never a fifth state: {startedMs} (null when the start time is unknown), or null when none is open.
+export function openRotation(registration) {
+  const rotation = registration && registration.rotation;
+  if (!rotation || typeof rotation !== "object") return null;
+  return { startedMs: toMs(rotation.started) };
+}
+
 // True when at least one repository row carries registration data; otherwise the view shows no registration column.
 export function hasRegistration(rows) {
   return Array.isArray(rows) && rows.some((row) => Boolean(row) && row.registration !== null && row.registration !== undefined);

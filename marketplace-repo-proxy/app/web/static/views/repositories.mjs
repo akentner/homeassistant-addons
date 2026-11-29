@@ -13,6 +13,7 @@ import {
   statusKind,
   registrationKey,
   registrationKind,
+  openRotation,
   hasRegistration,
   shortSha,
   toMs,
@@ -107,12 +108,17 @@ function SyncNow({ blocked, onDone }) {
   </div>`;
 }
 
-function RegistrationCell({ registration }) {
+function RegistrationCell({ registration, nowMs }) {
   const tt = useT();
+  const lang = useLang();
   if (!registration || registrationKey(registration.state) === null) return null;
   const detail = typeof registration.detail === "string" ? registration.detail : "";
+  const rotation = openRotation(registration);
   return html`<${Badge} kind=${registrationKind(registration.state)}>${tt(REGISTRATION_KEYS[registration.state])}<//>
-    ${detail && html`<span class="repo-message">${detail}</span>`}`;
+    ${detail && html`<span class="repo-message">${detail}</span>`}
+    ${rotation && html`<div><${Badge} kind="warn">${tt("mrp.reg.rotation")}<//>
+      ${rotation.startedMs !== null &&
+      html`<span class="repo-message">${tt("mrp.reg.rotation_since", { time: formatRelative(rotation.startedMs, lang, nowMs) })}</span>`}</div>`}`;
 }
 
 export default function Repositories() {
@@ -123,6 +129,7 @@ export default function Repositories() {
   const nowMs = data ? data.now_ms : undefined;
   const withRegistration = hasRegistration(rows);
   const leftover = rows.some((row) => row && row.registration && row.registration.state === "leftover");
+  const rotating = rows.some((row) => row && openRotation(row.registration) !== null);
 
   const columns = [
     {
@@ -142,7 +149,7 @@ export default function Repositories() {
           {
             key: "registration",
             titleKey: "mrp.reg.col",
-            render: (row) => html`<${RegistrationCell} registration=${row.registration} />`,
+            render: (row) => html`<${RegistrationCell} registration=${row.registration} nowMs=${nowMs} />`,
           },
         ]
       : []),
@@ -180,6 +187,7 @@ export default function Repositories() {
       <${SyncNow} blocked=${syncBusy(data.sync)} onDone=${reload} />
       ${!data.status_available && html`<p class="hint">${tt("mrp.repo.no_status")}</p>`}
       ${leftover && html`<p class="hint">${tt("mrp.reg.leftover_note")}</p>`}
+      ${rotating && html`<p class="hint">${tt("mrp.reg.rotation_note")}</p>`}
       <div class="repo-table">
         <${DataTable}
           columns=${columns}

@@ -13,6 +13,7 @@ const {
   toMs,
   pollMs,
   hasRegistration,
+  openRotation,
   SOURCE_KEYS,
   isSource,
   sourceKind,
@@ -84,6 +85,19 @@ test("BRANCH_KEYS: the two branch sources of status.json", () => {
     configured: "mrp.repo.branch.configured",
     upstream_default: "mrp.repo.branch.upstream_default",
   });
+});
+
+test("openRotation: a flag next to the state, never a fifth state", () => {
+  assert.deepEqual(openRotation({ state: "registered", rotation: { started: "2026-11-18T12:25:00Z" } }), {
+    startedMs: Date.UTC(2026, 10, 18, 12, 25, 0),
+  });
+  assert.deepEqual(openRotation({ state: "error", rotation: { started: "" } }), { startedMs: null });
+  assert.deepEqual(openRotation({ state: "missing", rotation: {} }), { startedMs: null });
+  for (const other of [null, undefined, {}, { state: "registered" }, { rotation: null }, { rotation: "x" }, { rotation: 7 }]) {
+    assert.equal(openRotation(other), null);
+  }
+  assert.equal(Object.keys(REGISTRATION_KEYS).length, 4);
+  assert.equal(registrationKind("rotation"), "muted");
 });
 
 test("hasRegistration: true only when some row carries a non-null registration", () => {

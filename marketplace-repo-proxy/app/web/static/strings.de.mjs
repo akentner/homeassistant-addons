@@ -36,7 +36,11 @@ export default {
   "mrp.reg.leftover": "Verwaist",
   "mrp.reg.error": "Fehler",
   "mrp.reg.leftover_note":
-    "Verwaist: Der lokale Add-on-Store führt noch eine frühere Store-URL dieses Repositories. Entferne diesen Eintrag aus der Repository-Liste des Add-on-Stores, sobald kein installiertes Add-on ihn mehr nutzt.",
+    "Verwaist: Der lokale Add-on-Store führt noch eine Store-URL dieses Repositories, die das Add-on nicht entfernt hat (eine frühere URL oder eine, deren Entfernung fehlgeschlagen ist). Details zeigt `mrp local status`; entferne den Eintrag, sobald kein installiertes Add-on ihn mehr nutzt.",
+  "mrp.reg.rotation": "Rotation offen",
+  "mrp.reg.rotation_since": "seit {time}",
+  "mrp.reg.rotation_note":
+    "Rotation offen: Das Add-on hat dem Supervisor eine neue lokale Store-URL gemeldet, die Store-Liste hat sie aber noch nicht bestätigt. Die alte und die neue URL funktionieren weiter, bis ein späterer Sync die Rotation abschließt; ein weiteres `mrp local rotate` wird bis dahin abgelehnt.",
 
   "mrp.status.pending": "Ausstehend",
   "mrp.status.ok": "OK",

@@ -183,13 +183,18 @@ class GuiService:
         return result if isinstance(result, dict) else None
 
     @staticmethod
-    def _registration_value(value: Any) -> dict[str, str] | None:
+    def _registration_value(value: Any) -> dict[str, Any] | None:
         if not isinstance(value, dict) or value.get("state") not in REGISTRATION_STATES:
             return None
-        result = {"state": value["state"]}
+        result: dict[str, Any] = {"state": value["state"]}
         detail = value.get("detail")
         if isinstance(detail, str):
             result["detail"] = mask_hashes(detail)[:DETAIL_MAX]
+        rotation = value.get("rotation")
+        if isinstance(rotation, dict):  # an open rotation (F5): only its start time, never a slug or a URL
+            started = rotation.get("started")
+            valid = isinstance(started, str) and TIMESTAMP_RE.fullmatch(started)
+            result["rotation"] = {"started": started if valid else ""}
         return result
 
     def _sync(self, doc: dict | None) -> dict[str, Any]:
