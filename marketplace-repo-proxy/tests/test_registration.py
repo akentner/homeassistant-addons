@@ -756,7 +756,7 @@ def test_failed_reload_keeps_pending_and_closes_the_window(paths: Paths, caplog:
     assert client.calls.count("RELOAD") == 1
     state = _reload_doc(paths)
     assert (state["last_result"], state["pending"]) == ("failed", True)
-    assert hash_ not in state["message"] and state["message"].startswith("Can't pull ")
+    assert state["message"] == "The Supervisor answered HTTP 400"  # a fixed text; the Supervisor's goes to the log
     assert hash_ not in paths.supervisor_state_file.read_text()
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "store reload" in r.getMessage()]
     assert len(warnings) == 1 and warnings[0].getMessage().startswith("store reload: failed: Can't pull ")
@@ -780,16 +780,23 @@ def test_reload_window_closes_before_the_call(paths: Paths) -> None:
     assert _reload_doc(paths)["pending"] is True
 
 
-def test_set_reload_validates_and_masks(paths: Paths) -> None:
+def test_set_reload_validates_and_takes_fixed_codes_only(paths: Paths) -> None:
     writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
     assert writer.reload_state() == {"last_requested": None, "last_result": None, "pending": False, "message": ""}
     with pytest.raises(ValueError):
         writer.set_reload(last_result="maybe")
-    hash_ = secrets.token_hex(16)
-    writer.set_reload(last_result="failed", pending=True, message=f"x {_url(hash_)}")
+    with pytest.raises(ValueError):
+        writer.set_reload(error=f"x {_url(secrets.token_hex(16))}")
+    with pytest.raises(TypeError):
+        writer.set_reload(message="free text")  # type: ignore[call-arg]
+    writer.set_reload(last_result="failed", pending=True, error="http_error", error_status=503)
     state = writer.reload_state()
     assert state["pending"] is True and state["last_result"] == "failed"
-    assert hash_ not in state["message"]
+    assert state["message"] == "The Supervisor answered HTTP 503"
+    writer.set_reload(error="timeout")
+    assert writer.reload_state()["message"] == "The Supervisor did not answer in time"
+    writer.set_reload(error=None)
+    assert writer.reload_state()["message"] == ""
     state["pending"] = False
     assert writer.reload_state()["pending"] is True  # a copy
 
@@ -1019,7 +1026,7 @@ def test_refused_remove_records_a_leftover_and_is_never_retried(
     assert (leftover["reason"], leftover["revoked"]) == ("in_use", False)
     assert "…" in leftover["masked_url"] and old["hash"] not in leftover["masked_url"]
     assert isinstance(leftover["since"], str) and leftover["since"].endswith("Z")
-    assert "used by installed apps" in leftover["message"] and old["hash"] not in leftover["message"]
+    assert leftover["message"] == "Still used by installed add-ons"
     entry = _entry(doc, SPEC_A)
     assert (entry["registration"], entry["in_store"]) == ("leftover", True)
     assert entry["message"] == "1 old store repository left (in_use); see mrp local status"
@@ -1271,19 +1278,27 @@ def test_record_request_keeps_the_last_twenty_and_validates(paths: Paths) -> Non
     assert supervisor_state.REQUEST_RESULTS == ("done", "refused", "failed", "rejected")
 
 
-def test_add_leftover_keeps_since_validates_reason_and_masks(paths: Paths) -> None:
+def test_add_leftover_keeps_since_validates_reason_and_takes_fixed_codes_only(paths: Paths) -> None:
     writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
     secret = secrets.token_hex(16)
+    with pytest.raises(ValueError):
+        writer.add_leftover(
+            repository=SPEC_A.slug, store_slug="11223344", user=LOCAL_USER, masked_url="masked", reason="in_use",
+            error=f"Can't remove 'http://{HOST}:8080/repo/example-org/private-addons/{secret}'",
+        )
     writer.add_leftover(
         repository=SPEC_A.slug, store_slug="11223344", user=LOCAL_USER, masked_url="masked", reason="in_use",
-        message=f"Can't remove 'http://{HOST}:8080/repo/example-org/private-addons/{secret}'",
+        error="in_use", error_status=400,
     )
     (first,) = writer.leftovers(SPEC_A.slug.upper())
+    assert first["message"] == "Still used by installed add-ons"
     writer.add_leftover(
-        repository=SPEC_A.slug, store_slug="11223344", user=LOCAL_USER, masked_url="masked", reason="error"
+        repository=SPEC_A.slug, store_slug="11223344", user=LOCAL_USER, masked_url="masked", reason="error",
+        error="http_error", error_status=500,
     )
     (second,) = writer.leftovers()
     assert second["since"] == first["since"] and second["reason"] == "error"
+    assert second["message"] == "The Supervisor answered HTTP 500"
     assert secret not in paths.supervisor_state_file.read_text()
     assert writer.leftovers("example-org/other") == []
     with pytest.raises(ValueError):
@@ -2208,3 +2223,85 @@ def test_head_change_outside_the_store_owes_no_reload(paths: Paths) -> None:
     registrar = _gated(paths, options, StubClient(CallResult(True, 200, [])), Clock())
     assert registrar.note_head_changes([SPEC_A.key, "example-org/unknown"]) is False
     assert registrar.reload_pending is False and _reload_doc(paths)["pending"] is False
+
+
+# M2: Supervisor error text never reaches /data/supervisor.json; the file keeps fixed codes and fixed messages
+
+
+def _credentials() -> tuple[str, str]:
+    """Token-shaped sentinels, built at runtime so no such literal sits in the repository."""
+    return "gh" + "p_" + secrets.token_hex(18), "Bearer " + secrets.token_urlsafe(24)
+
+
+def test_echoed_credential_in_list_and_reload_errors_never_reaches_the_state_file(paths: Paths) -> None:
+    pat, bearer = _credentials()
+    echo = f"denied: {bearer} {pat}"
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options, reload=CallResult(False, 500, message=echo))
+    listed = client.listing
+    registrar = _gated(paths, options, client, Clock())
+    registrar.after_cycle(_status(a="ok"))
+    registrar.after_cycle(_status(a="ok"), frozenset({SPEC_A.key}))  # the reload fails with the echo
+    client.listing = CallResult(False, 400, message=echo)
+    registrar.register_pass(_status(a="ok"))  # the store list fails with the echo
+    client.listing = listed
+    text = paths.supervisor_state_file.read_text()
+    assert pat not in text and bearer not in text and "denied" not in text
+    doc = read_supervisor_state(paths)
+    assert doc is not None
+    assert doc["reload"]["message"] == "The Supervisor answered HTTP 500"
+    assert (doc["supervisor"]["last_status"], doc["supervisor"]["last_error"]) == (400, "http_error")
+    entry = _entry(doc, SPEC_A)
+    assert (entry["error"], entry["message"]) == ("store_list_unavailable", "Store list unavailable (HTTP 400)")
+    registrar.register_pass(_status(a="ok"))
+    doc = read_supervisor_state(paths)
+    assert doc is not None and doc["supervisor"]["last_error"] is None
+
+
+def test_echoed_credential_in_removal_errors_never_reaches_the_state_file(paths: Paths) -> None:
+    pat, bearer = _credentials()
+    echo = f"{bearer} {pat}"
+    options = _options(SPEC_A)
+    client = _stub_registered(paths, options)
+    client.remove = CallResult(False, 500, message=f"boom {echo}")
+    _request(paths, action="rotate")
+    _registrar(paths, options, client).run_due()  # the DELETE of the old slug fails with the echo
+    assert _outcome(paths) == ("failed", "remove_failed")
+    doc = _doc(paths, options)
+    (failed,) = doc["leftovers"]
+    assert (failed["reason"], failed["message"]) == ("error", "The Supervisor answered HTTP 500")
+
+    client.remove = CallResult(False, 400, message=f"Can't remove '{echo}'. It's used by installed apps")
+    _request(paths)
+    _registrar(paths, options, client).run_due()  # the retry of that leftover is refused with the echo
+    assert _outcome(paths) == ("refused", "in_use")
+    doc = _doc(paths, options)
+    (refused,) = doc["leftovers"]
+    assert (refused["reason"], refused["message"]) == ("in_use", "Still used by installed add-ons")
+    text = paths.supervisor_state_file.read_text()
+    assert pat not in text and bearer not in text and "boom" not in text and "Can't remove" not in text
+
+
+def test_carried_supervisor_text_is_dropped_and_fixed_messages_are_kept(paths: Paths) -> None:
+    pat, bearer = _credentials()
+    seeded = {
+        "schema": 1,
+        "reload": {"last_result": "failed", "pending": True, "message": f"Can't pull: {bearer}"},
+        "supervisor": {"last_contact": "2026-11-18T12:00:00Z", "last_status": 400, "last_error": f"denied {pat}"},
+        "repositories": [{"repository": SPEC_A.slug, "in_store": True, "store_slug": "0a1b2c3d"}],
+        "leftovers": [
+            {"repository": SPEC_A.slug, "store_slug": "11223344", "user": "local.11223344", "reason": "in_use",
+             "message": f"Can't remove '{pat}'. It's used by installed apps"},
+            {"repository": SPEC_A.slug, "store_slug": "55667788", "user": "local.55667788", "reason": "error",
+             "message": "The Supervisor answered HTTP 502"},
+        ],
+    }
+    paths.supervisor_state_file.write_text(json.dumps(seeded))
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
+    text = paths.supervisor_state_file.read_text()
+    assert pat not in text and bearer not in text
+    assert writer.reload_state()["message"] == "" and writer.reload_state()["pending"] is True
+    assert [item["message"] for item in writer.leftovers()] == ["", "The Supervisor answered HTTP 502"]
+    assert writer.snapshot()["supervisor"]["last_error"] is None
+    with pytest.raises(ValueError):
+        writer.set_contact(400, f"denied {pat}")

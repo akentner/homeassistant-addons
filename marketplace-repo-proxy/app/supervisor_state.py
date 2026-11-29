@@ -9,14 +9,18 @@ per unconfigured repository whose store repository is still recorded (`configure
 Callers report facts (`in_store`, `error`); `registration` and `message` are recomputed from them on every write, so no
 code path can store another value or free text.
 
+Supervisor text is never stored, anywhere in the document: it can embed a store URL and may echo any credential, and
+the exact-value redactor only guards the log. Callers pass one of DETAIL_CODES (plus the HTTP status); the texts in
+`reload.message` and `leftovers[].message` come from `detail_message`, and `supervisor.last_error` is the code itself.
+Carried messages are kept only when they are one of these fixed texts. This module never imports the client module
+(only registration and sync may, see test_supervisor).
+
 `reload` records the last `POST /store/reload` (MRP-09, D-08): `last_requested` (UTC), `last_result` (`ok`, `failed` or
-None), `pending` (a reload is still owed; survives a restart) and a masked `message`. The caller masks Supervisor text
-with `app.supervisor.mask_text`; this module masks every 32-hex run again with `app.gitops.sanitize` (the masker
-`mask_text` builds on) and never imports the client module (only registration and sync may, see test_supervisor).
+None), `pending` (a reload is still owed; survives a restart) and a fixed `message`.
 
 `leftovers` lists store repositories the proxy registered and could not remove (MRP-10, D-09, D-10): `repository`,
 `store_slug`, `user` (the access label that serves it, or None), `masked_url`, `since`, `reason` (one of
-LEFTOVER_REASONS), a masked `message` and `revoked`. A repository with a leftover has the registration `leftover` (D-28).
+LEFTOVER_REASONS), a fixed `message` and `revoked`. A repository with a leftover has the registration `leftover` (D-28).
 `requests` keeps the results of the last MAX_REQUESTS operator requests (`id`, `action`, `repository`, `result`,
 `code`, `finished`); `mrp local` waits for its id there.
 """
@@ -27,7 +31,6 @@ import copy
 import re
 from typing import Any, Iterable, Sequence
 
-from app.gitops import sanitize
 from app.jsonio import atomic_write_json, read_json, utc_timestamp
 from app.options import RepoSpec
 from app.paths import Paths
@@ -54,6 +57,34 @@ _ERROR_MESSAGES = {
     "token_missing": "No Supervisor token in the add-on environment",
     "internal_error": "Internal error; see the add-on log",
 }
+# Outcome of one Supervisor call as the state file may hold it: a code, never the Supervisor's text
+DETAIL_CODES = ("in_use", "http_error", "timeout", "unreachable", "token_missing", "internal_error")
+_DETAIL_MESSAGES = {
+    "in_use": "Still used by installed add-ons",
+    "http_error": "The Supervisor answered HTTP {status}",
+    "timeout": _ERROR_MESSAGES["timeout"],
+    "unreachable": _ERROR_MESSAGES["unreachable"],
+    "token_missing": _ERROR_MESSAGES["token_missing"],
+    "internal_error": _ERROR_MESSAGES["internal_error"],
+}
+_FIXED_MESSAGE_RE = re.compile(
+    "|".join(re.escape(text).replace(re.escape("{status}"), r"(?:\d{3}|\?)") for text in _DETAIL_MESSAGES.values())
+)
+
+
+def detail_message(code: str | None, status: int | None = None) -> str:
+    """Fixed English text for the outcome of a Supervisor call; empty for None. Raises for anything but a code."""
+    if code is None:
+        return ""
+    if code not in DETAIL_CODES:
+        raise ValueError("unknown detail code")  # never echo the value: it may be Supervisor text
+    shown = status if isinstance(status, int) and not isinstance(status, bool) else "?"
+    return _DETAIL_MESSAGES[code].format(status=shown)
+
+
+def _fixed_message(value: Any) -> str:
+    """A carried message, only when it is one of the fixed texts (an older file may hold Supervisor text)."""
+    return value if isinstance(value, str) and _FIXED_MESSAGE_RE.fullmatch(value) else ""
 
 
 def registration_value(*, in_store: bool, error: str | None, configured: bool, has_leftover: bool) -> str:
@@ -155,7 +186,8 @@ def _carry(entry: dict[str, Any], old: dict) -> None:
 
 
 def _reload_section(old: Any) -> dict[str, Any]:
-    """The reload section of the previous file, ignoring values of the wrong type; the message is masked again."""
+    """The reload section of the previous file, ignoring values of the wrong type and any message that is not one
+    of the fixed texts."""
     section: dict[str, Any] = {"last_requested": None, "last_result": None, "pending": False, "message": ""}
     if not isinstance(old, dict):
         return section
@@ -165,8 +197,7 @@ def _reload_section(old: Any) -> dict[str, Any]:
         section["last_result"] = old["last_result"]
     if isinstance(old.get("pending"), bool):
         section["pending"] = old["pending"]
-    if isinstance(old.get("message"), str):
-        section["message"] = sanitize(old["message"])
+    section["message"] = _fixed_message(old.get("message"))
     return section
 
 
@@ -195,7 +226,7 @@ def _leftover(old: Any) -> dict[str, Any] | None:
         "masked_url": _masked_url(old.get("masked_url")),
         "since": old["since"] if isinstance(old.get("since"), str) else None,
         "reason": old["reason"] if old.get("reason") in LEFTOVER_REASONS else "error",
-        "message": sanitize(old["message"]) if isinstance(old.get("message"), str) else "",
+        "message": _fixed_message(old.get("message")),
         "revoked": old.get("revoked") is True,
     }
 
@@ -332,7 +363,9 @@ class SupervisorStateWriter:
         self._write()
 
     def set_contact(self, status: int, error: str | None) -> None:
-        """Result of the last Supervisor contact attempt (`status` 0: no HTTP answer); `error` is masked text."""
+        """Result of the last Supervisor contact attempt (`status` 0: no HTTP answer); `error` is None or one of
+        DETAIL_CODES, never text."""
+        detail_message(error)  # raises for anything but a code
         self._doc["supervisor"] = {"last_contact": utc_timestamp(), "last_status": status, "last_error": error}
         self._write()
 
@@ -346,11 +379,13 @@ class SupervisorStateWriter:
         last_requested: str | None = _UNSET,
         last_result: str | None = _UNSET,
         pending: bool = _UNSET,
-        message: str = _UNSET,
+        error: str | None = _UNSET,
+        error_status: int | None = None,
     ) -> None:
-        """Update the given fields of the `reload` section; `message` is masked Supervisor text, masked again here."""
+        """Update the given fields of the `reload` section; `error` (None or one of DETAIL_CODES) sets `message`."""
         if last_result is not _UNSET and last_result not in RELOAD_RESULTS:
             raise ValueError(f"unknown reload result: {last_result}")
+        message = detail_message(error, error_status) if error is not _UNSET else _UNSET
         section = self._doc["reload"]
         if last_requested is not _UNSET:
             section["last_requested"] = last_requested if isinstance(last_requested, str) else None
@@ -359,7 +394,7 @@ class SupervisorStateWriter:
         if pending is not _UNSET:
             section["pending"] = bool(pending)
         if message is not _UNSET:
-            section["message"] = sanitize(message) if isinstance(message, str) else ""
+            section["message"] = message
         self._write()
 
     # --- leftovers and operator requests (MRP-10) -------------------------------------------------------------------
@@ -377,12 +412,15 @@ class SupervisorStateWriter:
         user: str | None,
         masked_url: str,
         reason: str,
-        message: str = "",
+        error: str | None = None,
+        error_status: int | None = None,
         revoked: bool = False,
     ) -> None:
-        """Record (or replace, keeping `since`) the leftover of one store slug; `message` is masked Supervisor text."""
+        """Record (or replace, keeping `since`) the leftover of one store slug; `error` (None or one of DETAIL_CODES)
+        sets its fixed `message`."""
         if reason not in LEFTOVER_REASONS:
             raise ValueError(f"unknown leftover reason: {reason}")
+        message = detail_message(error, error_status)
         if not isinstance(store_slug, str) or not _SLUG_RE.fullmatch(store_slug):
             raise ValueError("invalid store slug")
         items = self._doc["leftovers"]
@@ -394,7 +432,7 @@ class SupervisorStateWriter:
             "masked_url": _masked_url(masked_url),
             "since": since if isinstance(since, str) else utc_timestamp(),
             "reason": reason,
-            "message": sanitize(message) if isinstance(message, str) else "",
+            "message": message,
             "revoked": bool(revoked),
         }
         self._doc["leftovers"] = [o for o in items if o.get("store_slug") != store_slug] + [item]

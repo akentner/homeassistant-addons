@@ -84,6 +84,14 @@ def _refused_code(exc: SupervisorRefused) -> str:
     return "token_missing" if exc.code == "token_missing" else "internal_error"
 
 
+def _detail(result: CallResult) -> tuple[str, int | None]:
+    """Fixed code and HTTP status of a failed call for the state file, which never holds Supervisor text."""
+    if result.status == 0:
+        known = ("timeout", "unreachable", "token_missing", "internal_error")
+        return (result.message if result.message in known else "unreachable"), None
+    return ("in_use" if result.in_use else "http_error"), result.status
+
+
 def _add_outcome(result: CallResult) -> str:
     """`confirmed` (200 or the 409 duplicate), `failed` (the Supervisor answered and rejected the URL) or `unknown`
     (no usable answer: the Supervisor finishes an add after the client gave up, so it may still have happened)."""
@@ -223,7 +231,7 @@ class Registrar:
             self._list_failed(wanting, entries, code, None, code)
             return
         if not result.ok or not isinstance(result.data, list):
-            self.state.set_contact(result.status, result.message or None)
+            self.state.set_contact(result.status, _detail(result)[0])
             if result.status == 0:
                 code, status = _failure(result, "store_list_unavailable")
                 label = code
@@ -670,13 +678,15 @@ class Registrar:
             self.log.info("store: %s removed %s", spec.slug, old_slug)
             return "done", ""
         reason = "in_use" if removal.in_use else "error"
+        code, status = _detail(removal)
         self.state.add_leftover(
             repository=spec.slug,
             store_slug=old_slug,
             user=retired,
             masked_url=old_masked,
             reason=reason,
-            message=mask_text(removal.message),
+            error=code,
+            error_status=status,
             revoked=True,
         )
         self.log.warning("store: %s leftover %s (%s)", spec.slug, old_slug, reason)
@@ -751,7 +761,8 @@ class Registrar:
                     user=target["user"],
                     masked_url=target["masked_url"],
                     reason="in_use",
-                    message=mask_text(result.message),
+                    error="in_use",
+                    error_status=result.status,
                     revoked=target["revoked"],
                 )
                 self.log.warning("store: %s leftover %s (%s)", repository, slug, "in_use")
@@ -843,17 +854,22 @@ class Registrar:
         self.last_reload_at = self.clock()
         self._owe_reload()  # on record before the call: a stop while the Supervisor pulls leaves the reload owed
         requested = utc_timestamp(self.wall())
+        crashed = ""
         try:
             result = self.client.reload_store()
         except SupervisorRefused as exc:
             result = CallResult(False, 0, message=_refused_code(exc))
         except Exception as exc:  # the reload stays owed; the next window retries it
-            result = CallResult(False, 0, message=f"internal error ({type(exc).__name__})")
+            result = CallResult(False, 0, message="internal_error")
+            crashed = f"internal error ({type(exc).__name__})"
         if result.ok:
             self.reload_pending = False
-            self.state.set_reload(last_requested=requested, last_result="ok", pending=False, message="")
+            self.state.set_reload(last_requested=requested, last_result="ok", pending=False, error=None)
             self.log.info("store reload: ok")
             return
-        message = mask_text(result.message) or f"http {result.status}"
-        self.state.set_reload(last_requested=requested, last_result="failed", pending=True, message=message)
-        self.log.warning("store reload: failed: %s", message)
+        code, status = _detail(result)
+        self.state.set_reload(
+            last_requested=requested, last_result="failed", pending=True, error=code, error_status=status
+        )
+        # The Supervisor's own text goes to the log only (hashes masked, registered secrets scrubbed there)
+        self.log.warning("store reload: failed: %s", crashed or mask_text(result.message) or f"http {result.status}")
