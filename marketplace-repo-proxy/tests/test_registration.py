@@ -2407,3 +2407,79 @@ def test_stop_between_the_reload_debt_and_the_head_write_loses_no_reload(paths: 
     assert again.head_changes == {SPEC_A.key} and _status_head(paths) == new
     restarted.after_cycle(again.snapshot(), frozenset(again.head_changes))
     assert restarted_client.calls == ["GET", "RELOAD"] and _reload_doc(paths)["pending"] is False
+
+
+# F4: `revoked` of a leftover is true only after the link is gone, and follows the access state at every start
+
+
+def _stopping_revoke(registrar: Registrar, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The process ends right before the access revoke."""
+
+    def stopped(*args: Any, **kwargs: Any) -> bool:
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(registrar.access, "revoke", stopped)
+
+
+def test_rotation_stopped_before_the_revoke_does_not_call_the_old_url_revoked(
+    paths: Paths, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registrar, options, old, old_slug = _rotate_setup(paths, fake)
+    _stopping_revoke(registrar, monkeypatch)
+    _request(paths, action="rotate")
+    registrar.run_due()
+    assert _outcome(paths) == ("failed", "internal_error")
+    (leftover,) = _doc(paths, options)["leftovers"]
+    assert (leftover["store_slug"], leftover["revoked"]) == (old_slug, False)
+    assert _link(paths, old).is_symlink()  # the old URL does serve, as the record says
+
+    restarted = _registrar(paths, options, fake.client())
+    restarted.register_pass(_ok_status(SPEC_A))
+    (leftover,) = _doc(paths, options)["leftovers"]
+    assert (leftover["store_slug"], leftover["revoked"]) == (old_slug, True)
+    assert not os.path.lexists(_link(paths, old)) and _retired_entries(paths) == []
+
+
+def test_pass_stopped_before_the_revoke_does_not_call_the_old_url_revoked(
+    paths: Paths, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = _options(SPEC_A)
+    old, old_slug = _interrupt_rotation(paths, fake, options)
+    new = _local(paths, SPEC_A)
+    assert new is not None
+    _seed_store(fake, _url(new["hash"]))
+    registrar = _registrar(paths, options, fake.client())
+    _stopping_revoke(registrar, monkeypatch)
+    registrar.register_pass(_ok_status(SPEC_A))
+    (leftover,) = _doc(paths, options)["leftovers"]
+    assert (leftover["store_slug"], leftover["reason"], leftover["revoked"]) == (old_slug, "interrupted", False)
+    assert _link(paths, old).is_symlink()
+
+
+def test_revoked_flag_follows_the_access_state_at_start_without_a_supervisor_call(paths: Paths, fake: Fake) -> None:
+    options = _options(SPEC_A)
+    old, old_slug = _interrupt_rotation(paths, fake, options)  # the retired entry `local.{old slug}` still serves
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=options.repositories)
+    writer.add_leftover(
+        repository=SPEC_A.slug, store_slug=old_slug, user=f"local.{old_slug}", masked_url="", reason="interrupted",
+        revoked=True,  # as an older version wrote it before the revoke
+    )
+    writer.add_leftover(
+        repository=SPEC_A.slug, store_slug="0a1b2c3d", user="local.0a1b2c3d", masked_url="", reason="in_use",
+        revoked=False,  # no such access entry: its URL cannot serve
+    )
+    writer.add_leftover(
+        repository=SPEC_A.slug, store_slug="4e5f6a7b", user=None, masked_url="", reason="orphaned", revoked=False
+    )
+    client = StubClient(CallResult(True, 200, []))
+    _registrar(paths, options, client)
+    assert client.calls == []
+    flags = {item["store_slug"]: item["revoked"] for item in _doc(paths, options)["leftovers"]}
+    assert flags == {old_slug: False, "0a1b2c3d": True, "4e5f6a7b": False}  # no label: left as recorded
+
+
+def test_refused_removal_of_the_current_url_stays_unrevoked_at_the_next_start(paths: Paths, fake: Fake) -> None:
+    _, options, old, slug = _refused(paths, fake)
+    _registrar(paths, options, fake.client())
+    (leftover,) = _doc(paths, options)["leftovers"]
+    assert (leftover["user"], leftover["revoked"]) == (LOCAL_USER, False) and _link(paths, old).is_symlink()

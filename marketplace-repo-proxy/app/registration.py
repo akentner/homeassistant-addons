@@ -137,6 +137,10 @@ class Registrar:
         previous = self.state.previous_hostname
         if previous is not None and previous.lower() != hostname.lower():
             self.log.warning("store: hostname changed since the last run; earlier store URLs are reported as leftovers")
+        try:
+            self._reconcile_revoked()  # before anything reads the document: no Supervisor call, access.json only
+        except Exception as exc:
+            self.log.warning("store: leftover flags not checked: %s", type(exc).__name__)
 
     def local_entry(self, spec: RepoSpec) -> dict | None:
         """The repository's `local` access entry, only when its hash is valid."""
@@ -201,6 +205,7 @@ class Registrar:
 
     def register_pass(self, status_doc: dict) -> None:
         """Check (and add when missing) the `local` URL of every configured repository; one GET per pass."""
+        self._reconcile_revoked()
         statuses: dict[str, Any] = {}
         items = status_doc.get("repositories") if isinstance(status_doc, dict) else None
         for item in items if isinstance(items, list) else []:
@@ -361,10 +366,11 @@ class Registrar:
         if slug in present and not self._has_leftover(slug):
             self.state.add_leftover(
                 repository=spec.slug, store_slug=slug, user=user, masked_url=self._masked_hash(spec, entry.get("hash")),
-                reason="interrupted", revoked=True,
+                reason="interrupted", revoked=False,  # true only once the link is gone
             )
             self.log.warning("store: %s leftover %s (%s)", spec.slug, slug, "interrupted")
         self.access.revoke(spec.slug, user, specs=self.options.repositories, system=True)
+        self.state.mark_leftover(slug, revoked=True)
         self.log.info("store: %s retired URL of an interrupted rotation revoked", spec.slug)
 
     def _report_orphaned(self, spec: RepoSpec, before: dict, present: set[str]) -> None:
@@ -443,6 +449,28 @@ class Registrar:
         except (TypeError, ValueError):
             return None
         return store_slug(store_url(self.base, owner, name, hash_))
+
+    def _label_of(self, repository: str, slug: str) -> str | None:
+        """The access label that is the store repository `slug`: `local`, a retired `local.{slug}`, or None."""
+        if self._local_slug(repository) == slug:
+            return LOCAL_USER
+        label = f"{LOCAL_USER}.{slug}"
+        entry = self.access.get(repository, label)
+        if entry is not None and entry.get("source") == "system":
+            return label
+        return None
+
+    def _reconcile_revoked(self) -> None:
+        """`revoked` of every leftover that names a label follows the access state: true exactly when no entry is
+        that store repository any more. A stop between the record and the revoke (or the other way round) is
+        corrected here; a leftover without a label keeps its flag."""
+        for item in self.state.leftovers():
+            user = item.get("user")
+            if not isinstance(user, str):
+                continue
+            revoked = self._label_of(item["repository"], item["store_slug"]) != user
+            if item.get("revoked") is not revoked:
+                self.state.mark_leftover(item["store_slug"], revoked=revoked)
 
     def _revoke_label(self, repository: str, user: Any, slug: Any) -> bool:
         """Revoke a label the proxy owns, only while it still is the store repository `slug`.
@@ -659,13 +687,15 @@ class Registrar:
             self.log.warning("store: rotation of %s failed; old registration kept", spec.slug)
             return "failed", "add_failed"
 
-        # On record before the revoke: a stop from here on still reports the old store repository
+        # On record before the revoke: a stop from here on still reports the old store repository. `revoked` turns
+        # true only once the link is gone, so the record never claims more than what happened.
         self.state.add_leftover(
             repository=spec.slug, store_slug=old_slug, user=retired, masked_url=old_masked, reason="interrupted",
-            revoked=True,
+            revoked=False,
         )
         # D-11: the old URL stops serving right after the add, before the DELETE and whatever its answer is
         self.access.revoke(spec.slug, retired, specs=self.options.repositories, system=True)
+        self.state.mark_leftover(old_slug, revoked=True)
         self.state.set_repository(spec.slug, in_store=True, error=None, store_slug=new_slug, masked_url=new_masked)
         self.log.info("store: %s rotated: new %s registered; old URL revoked", spec.slug, new_slug)
 

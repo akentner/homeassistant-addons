@@ -439,6 +439,15 @@ class SupervisorStateWriter:
         self._doc["leftovers"] = [o for o in items if o.get("store_slug") != store_slug] + [item]
         self._write()
 
+    def mark_leftover(self, store_slug: str, *, revoked: bool) -> bool:
+        """Set `revoked` of the leftover of one store slug; False (no write) when there is none or nothing changes."""
+        for item in self._doc["leftovers"]:
+            if item.get("store_slug") == store_slug and item.get("revoked") is not bool(revoked):
+                item["revoked"] = bool(revoked)
+                self._write()
+                return True
+        return False
+
     def drop_leftover(self, store_slug: str) -> bool:
         """Remove the leftover of one store slug; False (no write) when there is none."""
         items = self._doc["leftovers"]
