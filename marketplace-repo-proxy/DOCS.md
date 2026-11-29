@@ -195,8 +195,9 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local rotate example-or
   repository is reported as a leftover (reason `in_use`, registration `leftover`); its URL is revoked anyway.
 - A failed add changes nothing: the old URL stays registered and keeps serving (`error: add_failed`).
 - Other errors: `repository_unknown`, `register_local_disabled` (rotation needs `register_local: true`),
-  `not_registered` (no `local` user yet), `store_list_unavailable`, and `remove_failed` (the removal failed for another
-  reason; leftover `error`).
+  `not_registered` (no `local` user yet), `store_list_unavailable`, `rotation_pending` (an earlier rotation of this
+  repository is not settled yet; see `interrupted` in [Leftovers](#leftovers)) and `remove_failed` (the removal failed
+  for another reason; leftover `error`).
 
 Procedure when add-ons are installed from the store repository:
 
@@ -245,12 +246,23 @@ removed automatically. Each one is logged at warning level as `store: {owner/rep
 `mrp local status` and `leftovers[]` in `/data/supervisor.json` show it. While a repository has a leftover, its
 registration is `leftover` (or `error`, which takes precedence).
 
-| Reason        | Meaning                                                                                                                                                                                           | What to do                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `in_use`      | The Supervisor refused the removal (during a rotation or `mrp local remove`) because add-ons installed from the store repository still exist.                                                     | Reinstall those add-ons from the new store repository or uninstall them, then `mrp local remove`. |
-| `error`       | The removal failed for another reason (Supervisor error or timeout).                                                                                                                              | Check the add-on log, then run `mrp local remove` again.                                          |
-| `interrupted` | A rotation stopped between the switch to the new URL and the revoke of the old one, for example by a restart. The next sync revokes the old URL and reports its store repository if still listed. | As for `in_use`: move the installed add-ons, then `mrp local remove`.                             |
-| `orphaned`    | A store repository the add-on recorded earlier is still listed but is no longer the current one: the hostname changed, or `access.json` was edited by hand.                                       | Move the add-ons installed from it, then `mrp local remove`.                                      |
+| Reason        | Meaning                                                                                                                                                                              | What to do                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `in_use`      | The Supervisor refused the removal (during a rotation or `mrp local remove`) because add-ons installed from the store repository still exist.                                        | Reinstall those add-ons from the new store repository or uninstall them, then `mrp local remove`. |
+| `error`       | The removal failed for another reason (Supervisor error or timeout).                                                                                                                 | Check the add-on log, then run `mrp local remove` again.                                          |
+| `interrupted` | A rotation stopped before the old store repository was removed, for example by a restart. The next sync settles it (see below) and reports the old store repository if still listed. | As for `in_use`: move the installed add-ons, then `mrp local remove`.                             |
+| `orphaned`    | A store repository the add-on recorded earlier is still listed but is no longer the current one: the hostname changed, or `access.json` was edited by hand.                          | Move the add-ons installed from it, then `mrp local remove`.                                      |
+
+An interrupted rotation is settled by the next sync from the store list. The old URL keeps serving until the store has
+the new one:
+
+- The store lists the new URL: the old URL is revoked, and its store repository is reported as `interrupted` while it is
+  still listed.
+- The store does not list the new URL yet: the sync adds it first (only for a repository that synced `ok`, with
+  `register_local: true`) and then revokes the old URL as above. When the Supervisor rejects the new URL, or
+  `register_local` is `false`, the rotation is rolled back: the old URL stays the registration and the log shows
+  `store: interrupted rotation of {owner/repo} rolled back; old registration kept`.
+- Until it is settled, both URLs serve and `mrp local rotate` answers `error: rotation_pending`.
 
 A repository that was removed from `repositories` while its store repository is still listed has no entry in
 `leftovers[]`, but its registration is `leftover` too (`configured: false`). Remove it with `mrp local remove` or in the

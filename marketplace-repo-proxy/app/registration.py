@@ -21,14 +21,21 @@ registration or a leftover), never for a slug taken from the store list. A refus
 a leftover that is never forced and never retried by the loop (D-09, D-10); only a new request tries again.
 
 `rotate` (D-09, D-11) renames the current `local` entry to `local.{old slug}` and adds a new `local` entry in one locked
-write, adds the new URL to the store first and, only after a 200/409, revokes the retired entry at once (the old URL
-answers 404 from the next request; nothing skips this step) and then tries to `DELETE` the old slug. A failed add rolls
-the rotation back in one locked write. A refusal leaves the old store repository as a leftover (`revoked: true`).
+write (both URLs serve; this pair is the durable record of the rotation), adds the new URL to the store first and,
+only after a 200/409, records the old slug as leftover `interrupted`, revokes the retired entry at once (the old URL
+answers 404 from the next request; nothing skips this step) and then tries to `DELETE` the old slug. A rejected add
+rolls the rotation back in one locked write. A refusal leaves the old store repository as a leftover
+(`revoked: true`). The old URL is never revoked before the store has the new one.
 
-Leftover detection (D-10, D-11, D-28; report only, never a DELETE): a retired `local.{slug}` entry found by a pass is
-the remnant of a rotation stopped between the retire write and the revoke; the pass revokes it and, while its slug is
-listed, records leftover `interrupted`. A recorded slug that differs from the slug the pass records now and is still
-listed (hand edit of access.json, hostname change) becomes leftover `orphaned`. Only `mrp local remove` deletes them.
+Interrupted rotation (D-09, D-10, D-11; never a DELETE): a retired `local.{slug}` entry found by a pass is the remnant
+of a rotation that stopped after the retire write. The pass settles it by presence: when the store lists the new URL,
+it records leftover `interrupted` for a listed old slug and then revokes the retired entry; when it does not, it adds
+the new URL first (only for a repository that wants a registration) and rolls back when the Supervisor rejects it.
+Until then both URLs serve and a second rotate request answers `rotation_pending`.
+
+Leftover detection (D-10, D-28; report only): a recorded slug that differs from the slug the pass records now and is
+still listed (hand edit of access.json, hostname change) becomes leftover `orphaned`. Only `mrp local remove` deletes
+leftovers.
 """
 
 from __future__ import annotations
@@ -73,6 +80,16 @@ def _failure(result: CallResult, http_code: str) -> tuple[str, int | None]:
 
 def _refused_code(exc: SupervisorRefused) -> str:
     return "token_missing" if exc.code == "token_missing" else "internal_error"
+
+
+def _add_outcome(result: CallResult) -> str:
+    """`confirmed` (200 or the 409 duplicate), `failed` (the Supervisor answered and rejected the URL) or `unknown`
+    (no usable answer: the Supervisor finishes an add after the client gave up, so it may still have happened)."""
+    if result.ok or result.duplicate:
+        return "confirmed"
+    if result.status == 0 or 200 <= result.status < 300:
+        return "unknown"
+    return "failed"
 
 
 class Registrar:
@@ -211,8 +228,12 @@ class Registrar:
 
         for spec in specs:
             try:
-                self._revoke_interrupted(spec, remnants[spec.key], present)
-                self._register_one(spec, wants[spec.key], entries[spec.key], present)
+                entry, settled = entries[spec.key], True
+                if remnants[spec.key]:
+                    settled = self._recover_rotation(spec, remnants[spec.key], wants[spec.key], present)
+                    entry = self.local_entry(spec)
+                if settled:
+                    self._register_one(spec, wants[spec.key], entry, present)
             except Exception as exc:  # one repository must not end the pass for the others
                 had_error = self._had_error(spec)
                 current = self.state.repository(spec.slug) or {}
@@ -249,25 +270,80 @@ class Registrar:
     def _has_leftover(self, slug: str) -> bool:
         return any(item.get("store_slug") == slug for item in self.state.leftovers())
 
-    def _revoke_interrupted(self, spec: RepoSpec, remnants: list[dict], present: set[str]) -> None:
-        """Revoke every retired entry at once (D-11); a listed slug without a leftover becomes `interrupted`."""
-        for entry in remnants:
-            user = entry["user"]
-            slug = RETIRED_RE.fullmatch(user).group(1)  # type: ignore[union-attr]
-            hash_ = entry.get("hash")
-            masked = (
-                masked_store_url(self.base, spec.owner, spec.name, hash_)
-                if isinstance(hash_, str) and HASH_RE.fullmatch(hash_)
-                else ""
+    def _masked_hash(self, spec: RepoSpec, hash_: Any) -> str:
+        if isinstance(hash_, str) and HASH_RE.fullmatch(hash_):
+            return masked_store_url(self.base, spec.owner, spec.name, hash_)
+        return ""
+
+    def _recover_rotation(self, spec: RepoSpec, remnants: list[dict], wants_add: bool, present: set[str]) -> bool:
+        """Settle a rotation that stopped after the retire write, decided by the store list (D-09, D-11).
+
+        The retired URL keeps serving until the store lists the new one. A listed new URL completes the rotation; a
+        missing one is added first, when the repository wants a registration. A rejected add, a lost `local` entry or
+        `register_local: false` roll the rotation back. Returns True when no retired entry is left, False while the
+        outcome is open (the state of the repository is written here).
+        """
+        latest = max(remnants, key=lambda item: item["retired"])
+        rest = [item for item in remnants if item is not latest]
+        new = self.local_entry(spec)
+        new_slug = store_slug(self.local_url(spec, new["hash"])) if new is not None else None
+        if new is None or new_slug not in present:
+            if new is None or not self.options.register_local:
+                self._roll_back(spec, latest["user"])
+                return self._recover_rotation(spec, rest, wants_add, present) if rest else True
+            if not wants_add:
+                self._rotation_open(spec, latest, present)
+                return False
+            had_error = self._had_error(spec)
+            outcome, code, status = "unknown", "internal_error", None
+            try:
+                result = self.client.add_repository(self.local_url(spec, new["hash"]))
+            except SupervisorRefused as exc:
+                code = _refused_code(exc)
+            else:
+                outcome = _add_outcome(result)
+                code, status = _failure(result, "add_rejected")
+            if outcome == "failed":
+                self._roll_back(spec, latest["user"])
+                return self._recover_rotation(spec, rest, wants_add, present) if rest else True
+            if outcome == "unknown":
+                self._rotation_open(spec, latest, present, error=code, error_status=status)
+                if not had_error:
+                    self.log.warning("store: rotation of %s is not confirmed yet: %s", spec.slug, code)
+                return False
+            present.add(new_slug)  # type: ignore[arg-type]
+        for item in remnants:
+            self._retire_remnant(spec, item, present)
+        return True
+
+    def _roll_back(self, spec: RepoSpec, retired_user: str) -> None:
+        """Undo the retire write of an interrupted rotation: the old `local` entry is current again."""
+        self.access.undo_retire(spec.slug, LOCAL_USER, retired_user, specs=self.options.repositories)
+        self.log.warning("store: interrupted rotation of %s rolled back; old registration kept", spec.slug)
+
+    def _rotation_open(
+        self, spec: RepoSpec, retired: dict, present: set[str], error: str | None = None,
+        error_status: int | None = None,
+    ) -> None:
+        """State while a rotation is open: the retired (old) URL is still the registration."""
+        slug = RETIRED_RE.fullmatch(retired["user"]).group(1)  # type: ignore[union-attr]
+        self.state.set_repository(
+            spec.slug, in_store=slug in present, error=error, error_status=error_status, store_slug=slug,
+            masked_url=self._masked_hash(spec, retired.get("hash")),
+        )
+
+    def _retire_remnant(self, spec: RepoSpec, entry: dict, present: set[str]) -> None:
+        """Revoke one retired entry (D-11); its slug, when listed, is on record as `interrupted` before the revoke."""
+        user = entry["user"]
+        slug = RETIRED_RE.fullmatch(user).group(1)  # type: ignore[union-attr]
+        if slug in present and not self._has_leftover(slug):
+            self.state.add_leftover(
+                repository=spec.slug, store_slug=slug, user=user, masked_url=self._masked_hash(spec, entry.get("hash")),
+                reason="interrupted", revoked=True,
             )
-            self.access.revoke(spec.slug, user, specs=self.options.repositories, system=True)
-            self.log.info("store: %s retired URL of an interrupted rotation revoked", spec.slug)
-            if slug in present and not self._has_leftover(slug):
-                self.state.add_leftover(
-                    repository=spec.slug, store_slug=slug, user=user, masked_url=masked, reason="interrupted",
-                    revoked=True,
-                )
-                self.log.warning("store: %s leftover %s (%s)", spec.slug, slug, "interrupted")
+            self.log.warning("store: %s leftover %s (%s)", spec.slug, slug, "interrupted")
+        self.access.revoke(spec.slug, user, specs=self.options.repositories, system=True)
+        self.log.info("store: %s retired URL of an interrupted rotation revoked", spec.slug)
 
     def _report_orphaned(self, spec: RepoSpec, before: dict, present: set[str]) -> None:
         """A slug recorded before the pass that is still listed but no longer the current one becomes `orphaned`
@@ -461,6 +537,8 @@ class Registrar:
         entry = self.local_entry(spec)
         if entry is None:
             return "rejected", "not_registered"
+        if self._retired_entries(spec):
+            return "failed", "rotation_pending"  # the next pass settles the open rotation first
         try:
             listing = self.client.list_repositories()
         except SupervisorRefused:
@@ -494,6 +572,11 @@ class Registrar:
             self.log.warning("store: rotation of %s failed; old registration kept", spec.slug)
             return "failed", "add_failed"
 
+        # On record before the revoke: a stop from here on still reports the old store repository
+        self.state.add_leftover(
+            repository=spec.slug, store_slug=old_slug, user=retired, masked_url=old_masked, reason="interrupted",
+            revoked=True,
+        )
         # D-11: the old URL stops serving right after the add, before the DELETE and whatever its answer is
         self.access.revoke(spec.slug, retired, specs=self.options.repositories, system=True)
         self.state.set_repository(spec.slug, in_store=True, error=None, store_slug=new_slug, masked_url=new_masked)
