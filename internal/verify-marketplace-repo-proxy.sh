@@ -1156,14 +1156,31 @@ env_hits() { # usage: env_hits <pid> <needles file in the container>; prints the
 [ "$(env_hits "${SYNC_PID}" /tmp/needles-supenv)" = "2" ] \
     || fail "the sync process environment lacks SUPERVISOR_TOKEN or HASSIO_TOKEN (positive control)"
 ok "app.sync environment: the sentinel under SUPERVISOR_TOKEN and HASSIO_TOKEN (positive control)"
+# Verdict on one process environment: "clean", "token" or "unreadable". The environment is read first and a failed
+# or empty read is its own verdict: an unreadable /proc/<pid>/environ must never pass as "no token".
+env_verdict() { # usage: env_verdict <pid>
+    local penv
+    if ! penv="$(docker exec --privileged "${PROXY}" cat "/proc/$1/environ" 2>/dev/null | tr '\0' '\n')" \
+        || [ -z "${penv}" ]; then
+        echo unreadable
+        return 0
+    fi
+    if grep -qE '^(SUPERVISOR_TOKEN|HASSIO_TOKEN)=' <<<"${penv}" || grep -qF -f "${NEEDLES_SUP}" <<<"${penv}"; then
+        echo token
+    else
+        echo clean
+    fi
+}
+[ "$(env_verdict "${SYNC_PID}")" = "token" ] || fail "environment check does not see the token in app.sync (control)"
+# PID 0 has no /proc entry: the check must report the failed read instead of a clean environment
+[ "$(env_verdict 0)" = "unreadable" ] || fail "environment check passes an unreadable environment as clean (control)"
+ok "environment check: finds the token in app.sync and reports an unreadable environment (controls)"
 for pair in "lighttpd|${LIGHTTPD_PID}" "app.watch|${WATCH_PID}"; do
     name="${pair%%|*}"
     pid="${pair#*|}"
-    hits="$(docker exec --privileged "${PROXY}" sh -c '
-tr "\0" "\n" < "/proc/$1/environ" | grep -E "^(SUPERVISOR_TOKEN|HASSIO_TOKEN)=" | cut -d= -f1
-tr "\0" "\n" < "/proc/$1/environ" | grep -cF -f /tmp/needles-supervisor || true' sh "${pid}")" \
-        || fail "cannot read ${name}'s environment"
-    [ "${hits}" = "0" ] || fail "${name}'s environment holds SUPERVISOR_TOKEN, HASSIO_TOKEN or the sentinel"
+    verdict="$(env_verdict "${pid}")"
+    [ "${verdict}" != "unreadable" ] || fail "cannot read ${name}'s environment"
+    [ "${verdict}" = "clean" ] || fail "${name}'s environment holds SUPERVISOR_TOKEN, HASSIO_TOKEN or the sentinel"
     ok "${name} environment: no SUPERVISOR_TOKEN, no HASSIO_TOKEN, no Supervisor sentinel"
 done
 docker exec "${PROXY}" rm -f /tmp/needles-supervisor /tmp/needles-supenv /tmp/needles-hash
