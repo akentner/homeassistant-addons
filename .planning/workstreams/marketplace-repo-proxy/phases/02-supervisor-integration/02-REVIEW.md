@@ -404,9 +404,10 @@ example one sync interval) with the code `expired`.
 
 ## Disposition
 
-Recorded 2026-11-29 after the fix run on `feat/marketplace-repo-proxy-p2`. The table covers this review and the
-independent Codex review (`02-REVIEW-CODEX.md`, IDs H1-H3, M1-M6, L1). The fix scope was approved by the user; every
-fix has its own commit with a test that failed before the change.
+Recorded 2026-11-29 after two fix runs on `feat/marketplace-repo-proxy-p2`. The table covers this review, the
+independent Codex review (`02-REVIEW-CODEX.md`, IDs H1-H3, M1-M6, L1) and the Codex verification of the first fix run
+(`02-REVIEW-CODEX-FIXES.md`, IDs F1-F5). Both fix scopes were approved by the user; every code fix has its own commit
+with a test that failed before the change.
 
 | This review | Codex | Disposition | Commit | What was done |
 | --- | --- | --- | --- | --- |
@@ -416,7 +417,7 @@ fix has its own commit with a test that failed before the change.
 | WR-02 | - | fixed | `aa1c2e7` | A failed list keeps the recorded slug, a recorded slug without a `local` entry forces the list, a missing current slug counts as different in the orphan check. |
 | WR-03 | M6 | fixed | `6a17d8e` | Unconfigured repositories are refreshed from every successful list; their carried error is dropped at start. |
 | WR-05 | M5 | fixed | `e1833dd` | `reload.pending` is written right after the record of a moved head, before the pass and before the reload call; a failing pass no longer skips the reload decision. |
-| IN-01 | M4 | fixed (first part) | `6d8457e` | Only `source: system` entries with the `retired` stamp count as rotation remnants. Not changed: a label `local.*` that belongs to a non-system entry still cannot be revoked with `mrp users revoke` (hand edit only); see open points. |
+| IN-01 | M4 | fixed (first part), won't fix (second part) | `6d8457e` | Only `source: system` entries with the `retired` stamp count as rotation remnants. Won't fix: a label `local.*` of a non-system entry cannot be revoked with `mrp users revoke`. The add-on has one user and no such legacy labels; the workaround is a hand edit of `/data/access.json`. |
 | WR-07 | - | fixed | `dc979b7` | The environment check of the verify script reads first and returns clean, token or unreadable; two controls prove it in every run. |
 | - | M2 | fixed | `d4f415b` | `supervisor.last_error`, `reload.message` and `leftovers[].message` hold fixed codes and fixed texts only; carried Supervisor text is dropped. Tested with an echoed token-shaped sentinel. |
 | - | L1 | fixed | `25269fe` | A failed explicit DELETE records an `error` leftover; the next store list resolves an unclear outcome. |
@@ -426,23 +427,34 @@ fix has its own commit with a test that failed before the change.
 | - | M3 | deferred | - | Slug-only matching (32-bit digest) without a `source` check. Needs a persisted full-strength identity of the store URL; not in this fix run. |
 | IN-02 | - | deferred | - | `requests[]`, `store_slug` and the name of unconfigured entries are carried from the previous file without field validation. |
 | IN-04 | - | deferred | - | `mrp local` requests stay queued when the Registrar could not be constructed; `created` is never used as an expiry. |
+| open point 1 | F1 | fixed | `7add8cd` | The candidate of a rotation is written to `rotations[]` before the add is sent, independently of the access labels. The pass completes the rotation when the store lists the candidate, keeps both URLs serving otherwise (also with `register_local: false` and after a rejected repeat), and rolls back only two sync intervals after the start and with a fresh list that lacks the candidate. A candidate that nothing serves any more becomes an `interrupted` leftover when it lands late. |
+| - | F2 | fixed | `04785ae` | An unconfigured repository keeps its row while a leftover or a rotation record names it; a listed candidate becomes a leftover; an explicit removal targets each slug with the label that is that store repository, so both URLs are revoked. No automatic DELETE. |
+| open point 3 | F3 | fixed | `f10d51d` | The status writer calls its head-change hook before its own write: `reload.pending` is durable before the new head. A stop between the two writes leaves the old head, so the change is seen again. Regression test with the stop injected between the two writes. |
+| - | F4 | fixed | `a140af1` | A leftover is recorded with `revoked: false` and flipped after the revoke; every start and pass sets the flag from the access state. |
+| - | F5 | deferred to Phase 3 | - | A pending rotation is not shown by `mrp local status`. The management page of Phase 3 shows it; the data is in `rotations[]` of `/data/supervisor.json`. |
+| - | - | documented | `82d0dfd` | CHANGELOG.md, section 0.1.0-2: request codes `add_unconfirmed` and `rotation_pending`, fixed codes and texts in `supervisor.json`, `error` leftover of a failed explicit removal. No version bump. |
 
 Verification of the fix run:
 
-- `pytest` passes with 477 tests (436 before the run); repeated three times without a flaky result.
-- `internal/verify-marketplace-repo-proxy.sh` passes (160 checks, 0 failures) on an image built from the tree at
-  `4df1ead` plus the verify-script change of `dc979b7`. The two commits after that build change documentation and one
-  docstring only.
+- First run: `pytest` passed with 477 tests (436 before the run); `internal/verify-marketplace-repo-proxy.sh` passed
+  (160 checks, 0 failures) on an image built from the tree at `4df1ead` plus the verify-script change of `dc979b7`.
+- Second run: `pytest` passes with 496 tests, repeated three times without a flaky result;
+  `internal/verify-marketplace-repo-proxy.sh` passes (160 checks, 0 failures) on an image built from the tree at
+  `82d0dfd`, which holds every code change of both runs.
 
-Open points for a decision:
+The three open points of the first run are closed: the rollback of an open rotation is time-bound (F1), the reload
+debt is written before the head (F3), and the second part of M4 is decided as won't fix.
 
-- Recovery rolls an open rotation back when the Supervisor rejects the repeated add (`57259ce`). If the first add was
-  still running at that moment and lands later, the store gets an entry the add-on has no record of. This needs an
-  add that runs longer than the 180 s client timeout and is still running at the next pass. A time bound on the
-  rollback (only after the retire stamp is older than the longest possible add) would close it.
-- The second part of M4 (revoking a pre-existing non-system `local.*` label through `mrp`) is not implemented.
-- Between the status write of a moved head and the write of `reload.pending` there is still a window of two file
-  writes (`e1833dd`); a kill exactly there loses the reload until the Supervisor's own reload.
+Remaining risks after the second run:
+
+- The time bound of an open rotation uses the wall clock (`started` against the current time). A clock that jumps
+  forward by more than two sync intervals between the start of a rotation and the next pass ends the wait early.
+- Before the bound, the pass sends the add again for a repository that wants a registration. How the Supervisor
+  treats a second add of the same URL while the first one still runs is not verified against a real Supervisor; the
+  add-on no longer acts on a rejection of that repeat.
+- `rotations[]` and the row of an unconfigured repository with `store_slug: null` are additions to
+  `/data/supervisor.json`; Phase 3 was built before them and should be checked against both.
+- Nothing ran against a real Supervisor. The live E2E (02-07) should include one rotation.
 
 ---
 
