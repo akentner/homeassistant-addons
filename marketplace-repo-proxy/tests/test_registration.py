@@ -2022,3 +2022,65 @@ def test_remove_request_revokes_local_only_while_it_is_that_store_repository(pat
     assert _outcome(paths) == ("done", "")
     assert _deletes(fake) == [slug, slug] and slug not in fake.state.repos
     assert _local(paths, SPEC_A) == old and _link(paths, old).is_symlink()
+
+
+# WR-02: a recorded store slug is never replaced before a store list has compared it (orphan check)
+
+
+def test_hostname_change_is_reported_as_orphaned_also_after_a_failed_first_list(paths: Paths, fake: Fake) -> None:
+    options = _options(SPEC_A)
+    Registrar(paths, options, fake.client(), OLD_HOST, logging.getLogger("test.store")).register_pass(
+        _ok_status(SPEC_A)
+    )
+    entry = _local(paths, SPEC_A)
+    assert entry is not None
+    old_slug = store_slug(store_url(internal_base(OLD_HOST), SPEC_A.owner, SPEC_A.name, entry["hash"]))
+    not_ready = StubClient(CallResult(False, 400, message="System is not ready with state: startup"))
+    _registrar(paths, options, not_ready).register_pass(_ok_status(SPEC_A))
+    kept = _entry(_doc(paths, options), SPEC_A)
+    assert (kept["store_slug"], kept["in_store"], kept["error"]) == (old_slug, True, "store_list_unavailable")
+    _registrar(paths, options, fake.client()).register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"]) == (old_slug, None, "orphaned")
+    current = _entry(doc, SPEC_A)
+    assert (current["registration"], current["store_slug"]) == ("leftover", _slug_of(entry))
+    assert _slug_of(entry) in fake.state.repos and old_slug in fake.state.repos
+
+
+@pytest.mark.parametrize(
+    ("specs", "register_local", "statuses"),
+    [
+        ((SPEC_A,), True, {"a": "fetch_failed"}),  # nothing wants a registration: no early return without a list
+        ((SPEC_A,), False, {"a": "ok"}),
+        ((SPEC_A, SPEC_B), True, {"a": "fetch_failed", "b": "ok"}),  # another repository causes the list
+    ],
+)
+def test_lost_local_entry_is_reported_as_orphaned_also_when_it_is_not_registered_again(
+    paths: Paths, fake: Fake, specs: tuple, register_local: bool, statuses: dict
+) -> None:
+    old = _register(paths, fake, SPEC_A)[SPEC_A.key]
+    old_slug = _slug_of(old)
+    _hand_drop_local(paths)
+    options = _options(*specs, register_local=register_local)
+    registrar = _registrar(paths, options, fake.client())
+    registrar.register_pass(_status(**statuses))
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"]) == (old_slug, None, "orphaned")
+    assert _entry(doc, SPEC_A)["registration"] == "leftover" and _local(paths, SPEC_A) is None
+    registrar.register_pass(_status(**statuses))
+    assert len(_doc(paths, options)["leftovers"]) == 1 and _deletes(fake) == []
+
+
+def test_removed_registration_is_not_reported_as_orphaned(paths: Paths, fake: Fake) -> None:
+    _register(paths, fake, SPEC_A)
+    options = _options(SPEC_A, register_local=False)
+    registrar = _registrar(paths, options, fake.client())
+    _request(paths)
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "")
+    for _ in range(2):
+        registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    assert doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "missing"

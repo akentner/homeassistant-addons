@@ -171,7 +171,13 @@ class Registrar:
         for spec in wanting:
             entering = entering or not self._had_error(spec)
             current = self.state.repository(spec.slug) or {}
-            slug, masked = self._masked(spec, entries[spec.key])
+            recorded = current.get("store_slug")
+            if isinstance(recorded, str) and _SLUG_RE.fullmatch(recorded):
+                # No list, no new facts: `in_store` belongs to the recorded slug, and that slug stays on record
+                # until a list has compared it with the current one (orphan check)
+                slug, masked = recorded, current.get("masked_url") or ""
+            else:
+                slug, masked = self._masked(spec, entries[spec.key])
             self.state.set_repository(
                 spec.slug,
                 in_store=bool(current.get("in_store")),
@@ -197,7 +203,12 @@ class Registrar:
         remnants = {spec.key: self._retired_entries(spec) for spec in specs}
         before = {spec.key: self.state.repository(spec.slug) or {} for spec in specs}
 
-        if not any(entries.values()) and not any(wants.values()) and not recorded and not any(remnants.values()):
+        # A recorded slug without a `local` entry needs the list: it may be an orphan (hand edit, corrupt file)
+        dangling = any(
+            entries[spec.key] is None and isinstance(before[spec.key].get("store_slug"), str) for spec in specs
+        )
+        idle = not any(entries.values()) and not any(wants.values()) and not any(remnants.values())
+        if idle and not recorded and not dangling:
             for spec in specs:
                 self.state.set_repository(spec.slug, in_store=False, error=None)
             return
@@ -351,8 +362,8 @@ class Registrar:
         recorded = before.get("store_slug")
         if not isinstance(recorded, str) or not _SLUG_RE.fullmatch(recorded) or recorded not in present:
             return
-        current = (self.state.repository(spec.slug) or {}).get("store_slug")
-        if not isinstance(current, str) or current == recorded or self._has_leftover(recorded):
+        current = (self.state.repository(spec.slug) or {}).get("store_slug")  # None: no `local` entry any more
+        if current == recorded or self._has_leftover(recorded):
             return
         if self.access.get(spec.slug, f"{LOCAL_USER}.{recorded}") is not None:
             return  # a retired entry covers it
