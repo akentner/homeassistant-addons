@@ -199,8 +199,8 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local rotate example-or
 - A rejected add changes nothing: the old URL stays registered and keeps serving (`error: add_failed`).
 - An add without an answer (timeout, lost connection) is not taken as a failure, because the Supervisor finishes an add
   after the client gave up. The add-on reads the store list again: when the new URL is listed, the rotation goes on.
-  Otherwise the command prints `error: add_unconfirmed`, both URLs keep serving, and the next sync settles the rotation
-  (see `interrupted` in [Leftovers](#leftovers)). `mrp local status` shows the result.
+  Otherwise the command prints `error: add_unconfirmed`, both URLs keep serving, and the rotation stays open until the
+  store list settles it (see [Open rotations](#open-rotations)). `rotations[]` in `/data/supervisor.json` lists it.
 - Other errors: `repository_unknown`, `register_local_disabled` (rotation needs `register_local: true`),
   `not_registered` (no `local` user yet), `store_list_unavailable`, `rotation_pending` (an earlier rotation of this
   repository is not settled yet; see `interrupted` in [Leftovers](#leftovers)) and `remove_failed` (the removal failed
@@ -266,16 +266,27 @@ registration is `leftover` (or `error`, which takes precedence).
 | `interrupted` | A rotation stopped before the old store repository was removed, for example by a restart. The next sync settles it (see below) and reports the old store repository if still listed. | As for `in_use`: move the installed add-ons, then `mrp local remove`.                             |
 | `orphaned`    | A store repository the add-on recorded earlier is still listed but is no longer the current one: the hostname changed, or `access.json` was edited by hand.                          | Move the add-ons installed from it, then `mrp local remove`.                                      |
 
-An interrupted rotation is settled by the next sync from the store list. The old URL keeps serving until the store has
-the new one:
+#### Open rotations
 
-- The store lists the new URL: the old URL is revoked, and its store repository is reported as `interrupted` while it is
-  still listed.
-- The store does not list the new URL yet: the sync adds it first (only for a repository that synced `ok`, with
-  `register_local: true`) and then revokes the old URL as above. When the Supervisor rejects the new URL, or
-  `register_local` is `false`, the rotation is rolled back: the old URL stays the registration and the log shows
-  `store: interrupted rotation of {owner/repo} rolled back; old registration kept`.
-- Until it is settled, both URLs serve and `mrp local rotate` answers `error: rotation_pending`.
+A rotation is open when its add has no known outcome: the add got no answer (`add_unconfirmed`), or the add-on stopped
+after it had started the rotation. The Supervisor finishes an add after the client gave up, so the new URL (the
+candidate) may still appear in the store. The add-on keeps the candidate in `rotations[]` of `/data/supervisor.json`,
+independently of `/data/access.json` and of the options, and settles the rotation at every sync from the store list. The
+old URL keeps serving until the store has the new one:
+
+- The store lists the candidate: the old URL is revoked, and its store repository is reported as `interrupted` while it
+  is still listed.
+- The store does not list the candidate, and less than two sync intervals have passed since the rotation started: both
+  URLs keep serving. For a repository that synced `ok` with `register_local: true` the sync sends the add again. A
+  rejection of that second add, or `register_local: false`, does not end the rotation, because neither says anything
+  about the first add.
+- The store does not list the candidate two sync intervals after the start (and the store list of that sync is
+  available): no add can still be running. The rotation is rolled back: the old URL stays the registration, the new one
+  is dropped, and the log shows `store: interrupted rotation of {owner/repo} rolled back; old registration kept`.
+- A candidate that nothing serves any more (its `local` entry was removed by hand, or the repository was removed from
+  `repositories`) stays on record for the same two intervals. When it appears in the store after all, it is reported as
+  an `interrupted` leftover; remove it with `mrp local remove`.
+- While a rotation is open, `mrp local rotate` answers `error: rotation_pending`.
 
 A repository that was removed from `repositories` while its store repository is still listed has no entry in
 `leftovers[]`, but its registration is `leftover` too (`configured: false`). Remove it with `mrp local remove` or in the
@@ -619,6 +630,15 @@ Example:
       "code": "in_use",
       "finished": "2026-11-18T12:20:01Z"
     }
+  ],
+  "rotations": [
+    {
+      "repository": "example-org/beta-addons",
+      "store_slug": "{8 hex}",
+      "old_slug": "{8 hex}",
+      "masked_url": "http://{repo-hash}-marketplace-repo-proxy:8080/repo/example-org/beta-addons/77aa…",
+      "started": "2026-11-18T12:25:00Z"
+    }
   ]
 }
 ```
@@ -664,6 +684,12 @@ Example:
 | `requests[].result`            | string            | `done`, `refused` (the Supervisor refused a removal), `failed` or `rejected` (the request was not valid).                                                                                                                                                                        |
 | `requests[].code`              | string            | Empty for `done`, else the error code `mrp local` prints, for example `in_use` or `register_local_enabled`.                                                                                                                                                                      |
 | `requests[].finished`          | timestamp         | When the sync process finished the request.                                                                                                                                                                                                                                      |
+| `rotations`                    | list              | Rotations that are not settled yet, see [Open rotations](#open-rotations). Empty most of the time.                                                                                                                                                                               |
+| `rotations[].repository`       | string            | `owner/repo` the rotation belongs to.                                                                                                                                                                                                                                            |
+| `rotations[].store_slug`       | string            | Supervisor identity (8 hex characters) of the candidate: the new URL whose add was sent.                                                                                                                                                                                         |
+| `rotations[].old_slug`         | string or null    | Supervisor identity of the URL that is being replaced.                                                                                                                                                                                                                           |
+| `rotations[].masked_url`       | string            | The candidate URL with the hash masked; empty when unknown.                                                                                                                                                                                                                      |
+| `rotations[].started`          | timestamp         | When the rotation started; a rollback happens no earlier than two sync intervals after it.                                                                                                                                                                                       |
 
 ### Sync trigger
 

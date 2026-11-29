@@ -24,6 +24,11 @@ None), `pending` (a reload is still owed; survives a restart) and a fixed `messa
 LEFTOVER_REASONS), a fixed `message` and `revoked`. A repository with a leftover has the registration `leftover` (D-28).
 `requests` keeps the results of the last MAX_REQUESTS operator requests (`id`, `action`, `repository`, `result`,
 `code`, `finished`); `mrp local` waits for its id there.
+
+`rotations` lists the rotations that are not settled yet: `repository`, `store_slug` (the candidate: the new URL whose
+add was sent), `old_slug`, the candidate's `masked_url` and `started` (UTC). The record is written before the add is
+sent and does not depend on any access label, so the candidate stays known through option changes, hand edits and
+later failures until the store list has settled it.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ LEFTOVER_REASONS = ("in_use", "error", "interrupted", "orphaned")
 REQUEST_RESULTS = ("done", "refused", "failed", "rejected")
 MAX_REQUESTS = 20
 _SLUG_RE = re.compile(r"[0-9a-f]{8}")
+_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _UNSET: Any = object()
 
 _ERROR_MESSAGES = {
@@ -232,6 +238,24 @@ def _leftover(old: Any) -> dict[str, Any] | None:
     }
 
 
+def _rotation(old: Any) -> dict[str, Any] | None:
+    """A rotation record with typed fields only, or None when it names no repository or no valid candidate slug. A
+    missing or malformed `started` becomes now: the time bound then counts from here."""
+    if not isinstance(old, dict) or not isinstance(old.get("repository"), str):
+        return None
+    slug = old.get("store_slug")
+    if not isinstance(slug, str) or not _SLUG_RE.fullmatch(slug):
+        return None
+    previous, started = old.get("old_slug"), old.get("started")
+    return {
+        "repository": old["repository"],
+        "store_slug": slug,
+        "old_slug": previous if isinstance(previous, str) and _SLUG_RE.fullmatch(previous) else None,
+        "masked_url": _masked_url(old.get("masked_url")),
+        "started": started if isinstance(started, str) and _TIMESTAMP_RE.fullmatch(started) else utc_timestamp(),
+    }
+
+
 class SupervisorStateWriter:
     """Owns supervisor.json for one sync process; seeded from the previous file and written once at construction."""
 
@@ -271,7 +295,13 @@ class SupervisorStateWriter:
             "repositories": [],
             "leftovers": [],
             "requests": (_dict_list(previous.get("requests")) or [])[-MAX_REQUESTS:],
+            "rotations": [],
         }
+        carried = previous.get("rotations")
+        for old in carried if isinstance(carried, list) else []:
+            item = _rotation(old)
+            if item is not None and all(o["store_slug"] != item["store_slug"] for o in self._doc["rotations"]):
+                self._doc["rotations"].append(item)
         carried = previous.get("leftovers")
         for old in carried if isinstance(carried, list) else []:
             item = _leftover(old)
@@ -455,6 +485,38 @@ class SupervisorStateWriter:
         if len(kept) == len(items):
             return False
         self._doc["leftovers"] = kept
+        self._write()
+        return True
+
+    def rotations(self, repository: str | None = None) -> list[dict]:
+        """Copies of all open rotation records, or of one repository's (case-insensitive)."""
+        items = self._doc["rotations"]
+        if repository is not None:
+            wanted = repository.lower()
+            items = [item for item in items if item["repository"].lower() == wanted]
+        return copy.deepcopy(items)
+
+    def set_rotation(
+        self, *, repository: str, store_slug: str, old_slug: str | None, masked_url: str, started: str
+    ) -> None:
+        """Record (or replace) the open rotation of one candidate slug."""
+        item = _rotation(
+            {"repository": repository, "store_slug": store_slug, "old_slug": old_slug, "masked_url": masked_url,
+             "started": started}
+        )
+        if item is None:
+            raise ValueError("invalid rotation record")
+        kept = [o for o in self._doc["rotations"] if o["store_slug"] != item["store_slug"]]
+        self._doc["rotations"] = kept + [item]
+        self._write()
+
+    def drop_rotation(self, store_slug: str) -> bool:
+        """Remove the rotation record of one candidate slug; False (no write) when there is none."""
+        items = self._doc["rotations"]
+        kept = [o for o in items if o["store_slug"] != store_slug]
+        if len(kept) == len(items):
+            return False
+        self._doc["rotations"] = kept
         self._write()
         return True
 

@@ -1800,11 +1800,36 @@ def test_interrupted_rotation_adds_the_new_url_before_it_revokes_the_old_one(pat
     assert fake.posts() == 2  # the first registration and the recovered add; no second POST for the new URL
 
 
-def test_interrupted_rotation_whose_add_is_rejected_is_rolled_back(
+class Wall:
+    """Wall clock for the rotation time bound; starts now, like the stamps access.json gets."""
+
+    def __init__(self) -> None:
+        self.now = time.time()
+
+    def __call__(self) -> float:
+        return self.now
+
+
+BOUND = 2 * 15 * 60  # two sync intervals of the default options
+
+
+def _timed(paths: Paths, options: Options, client: Any, wall: Wall) -> Registrar:
+    return Registrar(paths, options, client, HOST, logging.getLogger("test.store"), wall=wall)
+
+
+def _rotations(paths: Paths) -> list[dict]:
+    doc = read_supervisor_state(paths)
+    assert doc is not None
+    return doc["rotations"]
+
+
+def test_interrupted_rotation_whose_add_is_rejected_stays_open_until_the_bound(
     paths: Paths, fake: Fake, caplog: pytest.LogCaptureFixture
 ) -> None:
     options = _options(SPEC_A)
     old, old_slug = _interrupt_rotation(paths, fake, options)
+    new = _local(paths, SPEC_A)
+    assert new is not None
     during: list[bool] = []
 
     def failing(url: str) -> str:
@@ -1813,27 +1838,49 @@ def test_interrupted_rotation_whose_add_is_rejected_is_rolled_back(
 
     fake.clone_impl = failing
     caplog.set_level(logging.INFO)
-    _registrar(paths, options, fake.client()).register_pass(_ok_status(SPEC_A))
+    wall = Wall()
+    registrar = _timed(paths, options, fake.client(), wall)
+    registrar.register_pass(_ok_status(SPEC_A))
     assert during == [True]
+    # A rejection says nothing about an add that may still be running: both URLs keep serving
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink()
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["registration"], entry["store_slug"], entry["error"]) == ("error", old_slug, "add_rejected")
+    (record,) = doc["rotations"]
+    assert (record["repository"], record["store_slug"], record["old_slug"]) == (SPEC_A.slug, _slug_of(new), old_slug)
+
+    wall.now += BOUND
+    posts = fake.posts()
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert fake.posts() == posts  # past the bound the list decides; no further add
     assert _local(paths, SPEC_A) == old and _retired_entries(paths) == []
     assert _link_names(paths) == [old["hash"]] and _link(paths, old).is_symlink()
     doc = _doc(paths, options)
     entry = _entry(doc, SPEC_A)
     assert (entry["registration"], entry["store_slug"], entry["error"]) == ("registered", old_slug, None)
-    assert doc["leftovers"] == [] and _deletes(fake) == []
+    assert doc["leftovers"] == [] and doc["rotations"] == [] and _deletes(fake) == []
     line = f"store: interrupted rotation of {SPEC_A.slug} rolled back; old registration kept"
     assert line in _messages(caplog, logging.WARNING)
     assert not HEX32_RE.search(caplog.text)
 
 
-def test_interrupted_rotation_with_register_local_off_is_rolled_back_without_an_add(paths: Paths, fake: Fake) -> None:
+def test_interrupted_rotation_with_register_local_off_stays_open_until_the_bound(paths: Paths, fake: Fake) -> None:
     old, old_slug = _interrupt_rotation(paths, fake, _options(SPEC_A))
+    new = _local(paths, SPEC_A)
+    assert new is not None
     options = _options(SPEC_A, register_local=False)
     sent = len(fake.state.requests)
-    _registrar(paths, options, fake.client()).register_pass(_ok_status(SPEC_A))
-    assert fake.calls()[sent:] == ["GET /store/repositories"]
+    wall = Wall()
+    registrar = _timed(paths, options, fake.client(), wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1 and _link(paths, old).is_symlink()
+    wall.now += BOUND
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert fake.calls()[sent:] == ["GET /store/repositories"] * 2  # never an add with register_local off
     assert _local(paths, SPEC_A) == old and _retired_entries(paths) == [] and _link(paths, old).is_symlink()
-    assert _entry(_doc(paths, options), SPEC_A)["registration"] == "registered"
+    assert _entry(_doc(paths, options), SPEC_A)["registration"] == "registered" and _rotations(paths) == []
 
 
 def test_interrupted_rotation_after_the_add_records_the_leftover_before_the_revoke(
@@ -2483,3 +2530,205 @@ def test_refused_removal_of_the_current_url_stays_unrevoked_at_the_next_start(pa
     _registrar(paths, options, fake.client())
     (leftover,) = _doc(paths, options)["leftovers"]
     assert (leftover["user"], leftover["revoked"]) == (LOCAL_USER, False) and _link(paths, old).is_symlink()
+
+
+# F1: the candidate of a rotation is on record independently of the access labels; a rotation whose add has no
+# known outcome is rolled back only two sync intervals after its start and with a fresh list that lacks it
+
+
+def _unconfirmed(paths: Paths, wall: Wall) -> tuple[StubClient, Options, dict, dict]:
+    """A rotation whose add and re-check got no answer: both URLs serve, the request answered add_unconfirmed."""
+    options = _options(SPEC_A)
+    gone = CallResult(False, 0, message="timeout")
+    client = _landing_stub(paths, options, gone, gone)
+    old = _local(paths, SPEC_A)
+    assert old is not None
+    _request(paths, action="rotate")
+    _timed(paths, options, client, wall).run_due()
+    assert _outcome(paths) == ("failed", "add_unconfirmed")
+    new = _local(paths, SPEC_A)
+    assert new is not None and new["hash"] != old["hash"]
+    client.calls.clear()
+    return client, options, old, new
+
+
+def _listing(*entries: dict) -> CallResult:
+    return CallResult(True, 200, [{"slug": _slug_of(entry)} for entry in entries])
+
+
+def test_rotation_record_names_the_candidate_before_the_add_is_sent(paths: Paths) -> None:
+    options = _options(SPEC_A)
+    client = _stub_registered(paths, options)
+    old = _local(paths, SPEC_A)
+    assert old is not None
+    seen: list[list[dict]] = []
+
+    def killed(url: str) -> CallResult:
+        seen.append(_rotations(paths))
+        raise KeyboardInterrupt  # the process ends while the Supervisor still clones
+
+    client.add_repository = killed  # type: ignore[method-assign]
+    _request(paths, action="rotate")
+    with pytest.raises(KeyboardInterrupt):
+        _registrar(paths, options, client).run_due()
+    new = _local(paths, SPEC_A)
+    assert new is not None
+    (record,) = _rotations(paths)
+    assert seen == [[record]]
+    assert set(record) == {"repository", "store_slug", "old_slug", "masked_url", "started"}
+    assert (record["repository"], record["store_slug"], record["old_slug"]) == (
+        SPEC_A.slug, _slug_of(new), _slug_of(old))
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", record["started"])
+    assert "…" in record["masked_url"] and not HEX32_RE.search(paths.supervisor_state_file.read_text())
+
+
+def test_unconfirmed_rotation_survives_register_local_off_and_completes_when_the_add_lands(paths: Paths) -> None:
+    wall = Wall()
+    client, _, old, new = _unconfirmed(paths, wall)
+    off = _options(SPEC_A, register_local=False)  # the operator turns registration off; the add-on restarts
+    client.listing = _listing(old)
+    registrar = _timed(paths, off, client, wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert client.calls == ["GET"]
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink() and len(_rotations(paths)) == 1
+
+    client.listing = _listing(old, new)  # the first add finishes after all
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert not os.path.lexists(_link(paths, old)) and _link(paths, new).is_symlink()
+    assert _retired_entries(paths) == [] and _rotations(paths) == []
+    doc = _doc(paths, off)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["reason"], leftover["revoked"]) == (_slug_of(old), "interrupted", True)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["in_store"], entry["store_slug"]) == (True, _slug_of(new))
+    assert not any(call.startswith(("POST", "DELETE")) for call in client.calls)
+
+
+def test_rejected_retry_of_an_unconfirmed_rotation_does_not_roll_back(paths: Paths) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    client.listing = _listing(old)
+    retried: list[str] = []
+
+    def rejected(url: str) -> CallResult:
+        retried.append(url)
+        return CallResult(False, 400, message="rejected while the first add still runs")
+
+    client.add_repository = rejected  # type: ignore[method-assign]
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(retried) == 1
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink() and len(_rotations(paths)) == 1
+    entry = _entry(_doc(paths, options), SPEC_A)
+    assert (entry["registration"], entry["error"], entry["store_slug"]) == ("error", "add_rejected", _slug_of(old))
+
+    client.listing = _listing(old, new)  # the first add lands
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(retried) == 1 and _retired_entries(paths) == [] and _rotations(paths) == []
+    assert not os.path.lexists(_link(paths, old)) and _local(paths, SPEC_A) == new
+    entry = _entry(_doc(paths, options), SPEC_A)
+    assert (entry["in_store"], entry["error"], entry["store_slug"]) == (True, None, _slug_of(new))
+
+
+def test_unconfirmed_rotation_is_rolled_back_only_after_the_bound_and_a_list_without_it(
+    paths: Paths, caplog: pytest.LogCaptureFixture
+) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    listed = _listing(old)
+    client.listing = listed
+    client.add_repository = lambda url: CallResult(False, 0, message="timeout")  # type: ignore[method-assign]
+    registrar = _timed(paths, options, client, wall)
+
+    wall.now += BOUND - 1
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1  # one second early: still open
+
+    wall.now += 1
+    client.listing = CallResult(False, 0, message="unreachable")
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == new and len(_rotations(paths)) == 1  # past the bound, but no fresh list
+
+    client.listing = listed
+    caplog.set_level(logging.INFO)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == old and _retired_entries(paths) == [] and _rotations(paths) == []
+    assert _link_names(paths) == [old["hash"]]
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["registration"], entry["store_slug"]) == ("registered", _slug_of(old)) and doc["leftovers"] == []
+    line = f"store: interrupted rotation of {SPEC_A.slug} rolled back; old registration kept"
+    assert line in _messages(caplog, logging.WARNING)
+
+
+def test_candidate_that_lands_after_its_serving_stopped_is_recorded_as_a_leftover(
+    paths: Paths, caplog: pytest.LogCaptureFixture
+) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    _hand_drop_local(paths)  # nothing serves the candidate any more
+    client.listing = _listing(old)
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == old and _retired_entries(paths) == []  # the old entry is `local` again
+    (record,) = _rotations(paths)
+    assert record["store_slug"] == _slug_of(new)  # the candidate stays on record without any access label
+
+    _request(paths, action="rotate")
+    registrar.run_due()
+    assert _outcome(paths) == ("failed", "rotation_pending")
+
+    client.listing = _listing(old, new)  # the add lands late
+    caplog.set_level(logging.WARNING)
+    registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"], leftover["revoked"]) == (
+        _slug_of(new), None, "interrupted", True)
+    assert doc["rotations"] == [] and _entry(doc, SPEC_A)["registration"] == "leftover"
+    assert f"store: {SPEC_A.slug} leftover {_slug_of(new)} (interrupted)" in _messages(caplog, logging.WARNING)
+    assert not any(call.startswith("DELETE") for call in client.calls)
+
+
+def test_candidate_record_without_serving_is_dropped_after_the_bound(paths: Paths) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    _hand_drop_local(paths)
+    client.listing = _listing(old)
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(_rotations(paths)) == 1
+    wall.now += BOUND
+    registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    assert doc["rotations"] == [] and doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "registered"
+
+
+def test_carried_rotation_records_are_type_checked(paths: Paths) -> None:
+    secret = secrets.token_hex(16)
+    seeded = {
+        "schema": 1,
+        "repositories": [{"repository": SPEC_A.slug, "in_store": True, "store_slug": "0a1b2c3d"}],
+        "rotations": [
+            {"repository": SPEC_A.slug, "store_slug": "11223344", "old_slug": "0a1b2c3d",
+             "masked_url": f"http://x/{secret}", "started": "2026-11-18T12:00:00Z"},
+            {"repository": SPEC_A.slug, "store_slug": "55667788", "old_slug": secret, "started": secret},
+            {"repository": SPEC_A.slug, "store_slug": "not-a-slug"},
+            {"repository": 7, "store_slug": "99aabbcc"},
+            "junk",
+        ],
+    }
+    paths.supervisor_state_file.write_text(json.dumps(seeded))
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
+    first, second = writer.rotations()
+    assert first == {"repository": SPEC_A.slug, "store_slug": "11223344", "old_slug": "0a1b2c3d", "masked_url": "",
+                     "started": "2026-11-18T12:00:00Z"}
+    assert (second["store_slug"], second["old_slug"]) == ("55667788", None)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", second["started"])
+    assert secret not in paths.supervisor_state_file.read_text()
+    assert writer.rotations("example-org/other") == [] and writer.drop_rotation("11223344") is True
+    assert [item["store_slug"] for item in writer.rotations(SPEC_A.slug.upper())] == ["55667788"]
+    with pytest.raises(ValueError):
+        writer.set_rotation(repository=SPEC_A.slug, store_slug="nope", old_slug=None, masked_url="", started="x")
