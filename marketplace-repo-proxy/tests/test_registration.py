@@ -1337,19 +1337,31 @@ def test_carried_leftovers_and_requests_are_type_checked(paths: Paths) -> None:
     assert len(_requests(paths)) == 20
 
 
-def test_remove_request_with_another_delete_error_fails_and_changes_nothing(paths: Paths) -> None:
+def test_remove_request_with_another_delete_error_records_an_error_leftover(
+    paths: Paths, caplog: pytest.LogCaptureFixture
+) -> None:
     options = _options(SPEC_A, register_local=False)
     client = _stub_registered(paths, options)
     client.remove = CallResult(False, 500, message="boom")
     before = read_supervisor_state(paths)
+    assert before is not None
+    slug = before["repositories"][0]["store_slug"]
     local = _local(paths, SPEC_A)
+    caplog.set_level(logging.WARNING)
     _request(paths)
     _registrar(paths, options, client).run_due()
-    assert client.calls == ["GET", f"DELETE {before['repositories'][0]['store_slug']}"]
+    assert client.calls == ["GET", f"DELETE {slug}"]
     assert _outcome(paths) == ("failed", "remove_failed")
     doc = _doc(paths, options)
-    assert doc["leftovers"] == [] and doc["repositories"] == before["repositories"]
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"], leftover["revoked"]) == (
+        slug, LOCAL_USER, "error", False)
+    assert leftover["message"] == "The Supervisor answered HTTP 500"
+    entry = _entry(doc, SPEC_A)
+    assert (entry["registration"], entry["in_store"], entry["store_slug"]) == ("leftover", True, slug)
+    assert entry["message"] == "1 old store repository left (error); see mrp local status"
     assert _local(paths, SPEC_A) == local
+    assert f"store: {SPEC_A.slug} leftover {slug} (error)" in _messages(caplog, logging.WARNING)
 
 
 def test_remove_request_without_a_recorded_registration_is_not_registered(paths: Paths) -> None:
@@ -2305,3 +2317,45 @@ def test_carried_supervisor_text_is_dropped_and_fixed_messages_are_kept(paths: P
     assert writer.snapshot()["supervisor"]["last_error"] is None
     with pytest.raises(ValueError):
         writer.set_contact(400, f"denied {pat}")
+
+
+# L1: a failed explicit DELETE leaves an `error` leftover; the next store list resolves an unclear outcome
+
+
+def test_failed_removal_that_went_through_is_resolved_by_the_next_pass(paths: Paths) -> None:
+    options = _options(SPEC_A, register_local=False)
+    client = _stub_registered(paths, options)
+    local = _local(paths, SPEC_A)
+    assert local is not None
+    client.remove = CallResult(False, 0, message="timeout")
+    registrar = _registrar(paths, options, client)
+    _request(paths)
+    registrar.run_due()
+    assert _outcome(paths) == ("failed", "remove_failed")
+    (leftover,) = _doc(paths, options)["leftovers"]
+    assert (leftover["reason"], leftover["message"]) == ("error", "The Supervisor did not answer in time")
+    assert _link(paths, local).is_symlink()
+    client.listing = CallResult(True, 200, [])  # the Supervisor finished the removal after the client gave up
+    registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert doc["leftovers"] == [] and (entry["registration"], entry["in_store"]) == ("missing", False)
+    assert _local(paths, SPEC_A) is None and not os.path.lexists(_link(paths, local))
+
+
+def test_failed_retry_replaces_an_older_refusal_reason(paths: Paths) -> None:
+    options = _options(SPEC_A, register_local=False)
+    client = _stub_registered(paths, options)
+    registrar = _registrar(paths, options, client)
+    client.remove = CallResult(False, 400, message="Can't remove 'x'. It's used by installed apps")
+    _request(paths)
+    registrar.run_due()
+    (refused,) = _doc(paths, options)["leftovers"]
+    assert refused["reason"] == "in_use"
+    client.remove = CallResult(False, 0, message="unreachable")
+    _request(paths)
+    registrar.run_due()
+    assert _outcome(paths) == ("failed", "remove_failed")
+    (failed,) = _doc(paths, options)["leftovers"]
+    assert (failed["reason"], failed["message"]) == ("error", "The Supervisor is unreachable")
+    assert failed["since"] == refused["since"] and failed["store_slug"] == refused["store_slug"]

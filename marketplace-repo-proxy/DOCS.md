@@ -235,8 +235,10 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local remove example-or
   `refused: in_use {owner/repo}: ...` and exits with 1. Nothing changes in the store, and the store repository is
   reported as a leftover (`in_use`). Uninstall those add-ons, then run the command again. The add-on never forces a
   removal and never uninstalls an add-on.
-- Other errors: `repository_unknown`, `not_registered` (nothing recorded to remove), `store_list_unavailable` and
-  `remove_failed`.
+- A removal that fails for another reason (Supervisor error, timeout) prints `error: remove_failed`. The store
+  repository is reported as a leftover (`error`) and its URL keeps serving. When the removal went through after all, the
+  next sync notices that the store repository is gone and cleans up; otherwise run the command again.
+- Other errors: `repository_unknown`, `not_registered` (nothing recorded to remove) and `store_list_unavailable`.
 
 `register_local: false` and removing a repository from `repositories` remove nothing in the store by themselves. Removal
 is always an explicit operator action. A repository that is removed from `repositories` stops serving, but its store

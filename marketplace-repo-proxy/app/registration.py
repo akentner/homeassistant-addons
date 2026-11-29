@@ -768,6 +768,19 @@ class Registrar:
                 self.log.warning("store: %s leftover %s (%s)", repository, slug, "in_use")
                 return "refused"
             if not (result.ok or result.not_found):
+                # Unclear or failed: on record as `error` (the next store list drops it when the slug is gone)
+                code, status = _detail(result)
+                self.state.add_leftover(
+                    repository=repository,
+                    store_slug=slug,
+                    user=target["user"],
+                    masked_url=target["masked_url"],
+                    reason="error",
+                    error=code,
+                    error_status=status,
+                    revoked=target["revoked"],
+                )
+                self.log.warning("store: %s leftover %s (%s)", repository, slug, "error")
                 return "failed"
         self._revoke_label(repository, target["user"], slug)
         self.state.drop_leftover(slug)
