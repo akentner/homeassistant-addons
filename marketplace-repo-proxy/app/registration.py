@@ -406,6 +406,8 @@ class Registrar:
                 self.state.drop_rotation(slug)  # the candidate simply is the `local` entry: the pass reports it
                 continue
             if slug in present:
+                if spec is None and self.state.repository(repository) is None:
+                    self.state.set_repository(repository, in_store=False, configured=False)  # a row to show it in
                 if not self._has_leftover(slug):
                     label = self._label_of(repository, slug)
                     self.state.add_leftover(
@@ -574,9 +576,12 @@ class Registrar:
             self.log.info("store: leftover %s of %s is gone; dropped", slug, repository)
         for repository in self.state.unconfigured_repositories():
             current = self.state.repository(repository) or {}
-            if current.get("store_slug") in present or self.state.leftovers(repository):
-                continue
-            self._revoke_label(repository, LOCAL_USER, current.get("store_slug"))
+            slug = current.get("store_slug")
+            if slug in present or self.state.leftovers(repository) or self.state.rotations(repository):
+                continue  # still listed, or a leftover or the candidate of an open rotation is on record
+            if isinstance(slug, str):
+                # The label that is this store repository: `local`, or the retired one of an open rotation
+                self._revoke_label(repository, self._label_of(repository, slug), slug)
             self.state.drop_repository(repository)
             self.log.info(
                 "store: %s is no longer configured and its store repository is gone; local entry revoked", repository
@@ -829,9 +834,11 @@ class Registrar:
                 "revoked": item.get("revoked") is True, "current": False,
             }
         if removes_current and current_slug is not None:
+            # During an open rotation the recorded slug belongs to the retired label, not to `local`
+            label = self._label_of(repository, current_slug) or LOCAL_USER
             target = targets.setdefault(
                 current_slug,
-                {"user": LOCAL_USER, "masked_url": (current or {}).get("masked_url") or "", "revoked": False},
+                {"user": label, "masked_url": (current or {}).get("masked_url") or "", "revoked": False},
             )
             target["current"] = True
         if not targets:
@@ -898,7 +905,8 @@ class Registrar:
                 self.state.set_repository(
                     spec.slug, in_store=False, error=None, store_slug=slug, masked_url=target["masked_url"]
                 )
-            elif self.state.leftovers(repository):
+            elif self.state.leftovers(repository) or self.state.rotations(repository):
+                # Kept while a leftover or the candidate of an open rotation is on record for it
                 self.state.set_repository(
                     repository, in_store=False, error=None, store_slug=slug, masked_url=target["masked_url"],
                     configured=False,

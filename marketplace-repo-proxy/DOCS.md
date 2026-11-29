@@ -203,8 +203,8 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local rotate example-or
   store list settles it (see [Open rotations](#open-rotations)). `rotations[]` in `/data/supervisor.json` lists it.
 - Other errors: `repository_unknown`, `register_local_disabled` (rotation needs `register_local: true`),
   `not_registered` (no `local` user yet), `store_list_unavailable`, `rotation_pending` (an earlier rotation of this
-  repository is not settled yet; see `interrupted` in [Leftovers](#leftovers)) and `remove_failed` (the removal failed
-  for another reason; leftover `error`).
+  repository is not settled yet; see [Open rotations](#open-rotations)) and `remove_failed` (the removal failed for
+  another reason; leftover `error`).
 
 Procedure when add-ons are installed from the store repository:
 
@@ -290,7 +290,10 @@ old URL keeps serving until the store has the new one:
 
 A repository that was removed from `repositories` while its store repository is still listed has no entry in
 `leftovers[]`, but its registration is `leftover` too (`configured: false`). Remove it with `mrp local remove` or in the
-store.
+store. When it was removed from `repositories` while a rotation was open, both store repositories of that rotation stay
+on record: the old one as the repository's row, the new one as an `interrupted` leftover once the store lists it.
+Nothing is removed automatically; `mrp local remove` removes both and revokes both URLs. The row stays until the
+rotation is settled.
 
 A leftover disappears once its store repository is gone: at once when `mrp local remove` removed it, at the next sync
 when it was removed in Home Assistant.

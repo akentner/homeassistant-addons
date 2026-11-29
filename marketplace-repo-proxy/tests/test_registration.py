@@ -2732,3 +2732,112 @@ def test_carried_rotation_records_are_type_checked(paths: Paths) -> None:
     assert [item["store_slug"] for item in writer.rotations(SPEC_A.slug.upper())] == ["55667788"]
     with pytest.raises(ValueError):
         writer.set_rotation(repository=SPEC_A.slug, store_slug="nope", old_slug=None, masked_url="", started="x")
+
+
+# F2: an open rotation of a repository that left the options keeps both identities; explicit cleanup covers both
+
+
+def _access_users(paths: Paths, spec: RepoSpec = SPEC_A) -> list[str]:
+    return [entry["user"] for entry in AccessStore(paths).list_entries(spec.slug)]
+
+
+def _rows(paths: Paths) -> dict[str, dict]:
+    doc = read_supervisor_state(paths)
+    assert doc is not None
+    return {entry["repository"]: entry for entry in doc["repositories"]}
+
+
+def test_landed_candidate_of_a_repository_that_left_the_options_is_a_leftover_and_removed_explicitly(
+    paths: Paths,
+) -> None:
+    wall = Wall()
+    client, _, old, new = _unconfirmed(paths, wall)
+    old_slug, new_slug = _slug_of(old), _slug_of(new)
+    options = _options(SPEC_B)  # SPEC_A leaves the options; the add-on restarts
+    client.listing = _listing(old, new)  # the add had reached the store
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_status(b="pending"))
+    assert client.calls == ["GET"]  # nothing is added or deleted on its own
+    doc = _doc(paths, options)
+    row = _rows(paths)[SPEC_A.slug]
+    assert (row["configured"], row["registration"], row["store_slug"], row["in_store"]) == (
+        False, "leftover", old_slug, True)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["repository"], leftover["store_slug"], leftover["user"], leftover["reason"]) == (
+        SPEC_A.slug, new_slug, LOCAL_USER, "interrupted")
+    assert doc["rotations"] == [] and sorted(_access_users(paths)) == [LOCAL_USER, f"local.{old_slug}"]
+
+    _request(paths, SPEC_A.slug)
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "")
+    assert sorted(client.calls[1:]) == sorted(["GET", f"DELETE {new_slug}", f"DELETE {old_slug}"])
+    assert _access_users(paths) == []  # both labels are gone, not only the one called `local`
+    doc = _doc(paths, options)
+    assert doc["leftovers"] == [] and list(_rows(paths)) == [SPEC_B.slug]
+
+
+def test_late_candidate_of_a_repository_that_left_the_options_keeps_its_row_until_it_is_settled(paths: Paths) -> None:
+    wall = Wall()
+    client, _, old, new = _unconfirmed(paths, wall)
+    old_slug, new_slug = _slug_of(old), _slug_of(new)
+    options = _options(SPEC_B)
+    client.listing = _listing(old)  # the candidate is not listed yet
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_status(b="pending"))
+    assert len(_rotations(paths)) == 1 and _rows(paths)[SPEC_A.slug]["registration"] == "leftover"
+
+    _request(paths, SPEC_A.slug)  # the operator removes what is listed
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "") and f"DELETE {old_slug}" in client.calls
+    assert _access_users(paths) == [LOCAL_USER]  # the retired label of the old URL is gone
+    assert SPEC_A.slug in _rows(paths) and len(_rotations(paths)) == 1  # the candidate may still land
+
+    client.listing = _listing(new)
+    registrar.register_pass(_status(b="pending"))  # it does
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"]) == (new_slug, LOCAL_USER, "interrupted")
+    row = _rows(paths)[SPEC_A.slug]
+    assert (row["configured"], row["registration"]) == (False, "leftover") and doc["rotations"] == []
+
+    _request(paths, SPEC_A.slug)
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "") and f"DELETE {new_slug}" in client.calls
+    assert _access_users(paths) == [] and list(_rows(paths)) == [SPEC_B.slug]
+
+
+def test_unsettled_candidate_of_a_repository_that_left_the_options_is_forgotten_after_the_bound(paths: Paths) -> None:
+    wall = Wall()
+    client, _, old, new = _unconfirmed(paths, wall)
+    options = _options(SPEC_B)
+    client.listing = CallResult(True, 200, [])  # neither URL is listed any more
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_status(b="pending"))
+    assert SPEC_A.slug in _rows(paths) and len(_rotations(paths)) == 1  # kept: the candidate may still land
+    wall.now += BOUND
+    registrar.register_pass(_status(b="pending"))
+    registrar.register_pass(_status(b="pending"))
+    doc = _doc(paths, options)
+    assert doc["rotations"] == [] and doc["leftovers"] == [] and list(_rows(paths)) == [SPEC_B.slug]
+    assert not any(call.startswith(("POST", "DELETE")) for call in client.calls)
+
+
+def test_restart_keeps_a_row_for_an_unconfigured_repository_named_only_by_a_leftover_or_a_rotation(
+    paths: Paths,
+) -> None:
+    seeded = {
+        "schema": 1,
+        "repositories": [{"repository": "example-org/gone", "in_store": False, "store_slug": None}],
+        "leftovers": [{"repository": "example-org/gone", "store_slug": "11223344", "user": None,
+                       "reason": "interrupted", "revoked": True}],
+        "rotations": [{"repository": "example-org/late", "store_slug": "55667788", "old_slug": None,
+                       "masked_url": "", "started": "2026-11-18T12:00:00Z"}],
+    }
+    paths.supervisor_state_file.write_text(json.dumps(seeded))
+    options = _options(SPEC_A)
+    SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=options.repositories)
+    rows = _rows(paths)
+    assert list(rows) == [SPEC_A.slug, "example-org/gone", "example-org/late"]
+    assert (rows["example-org/gone"]["configured"], rows["example-org/gone"]["registration"]) == (False, "leftover")
+    assert rows["example-org/late"]["configured"] is False
+    _doc(paths, options)  # D-29 shape

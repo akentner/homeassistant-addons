@@ -277,13 +277,31 @@ class SupervisorStateWriter:
             if old is not None:
                 _carry(entry, old)
             self._entries[spec.key] = entry
+        leftovers: list[dict[str, Any]] = []
+        carried = previous.get("leftovers")
+        for old in carried if isinstance(carried, list) else []:
+            item = _leftover(old)
+            if item is not None and all(o["store_slug"] != item["store_slug"] for o in leftovers):
+                leftovers.append(item)
+        rotations: list[dict[str, Any]] = []
+        carried = previous.get("rotations")
+        for old in carried if isinstance(carried, list) else []:
+            item = _rotation(old)
+            if item is not None and all(o["store_slug"] != item["store_slug"] for o in rotations):
+                rotations.append(item)
+        # An unconfigured repository keeps its row while anything of it is on record: a store slug, a leftover or
+        # the candidate of an open rotation
+        named = {item["repository"].lower(): item["repository"] for item in leftovers + rotations}
         for key, old in old_entries.items():
-            if key in self._entries or not isinstance(old.get("store_slug"), str):
+            if key in self._entries or not (isinstance(old.get("store_slug"), str) or key in named):
                 continue
             entry = _new_entry(old["repository"], configured=False)
             _carry(entry, old)
             entry["error"] = entry["error_status"] = None  # nothing is checked or added for it any more (D-32)
             self._entries[key] = entry
+        for key, repository in named.items():
+            if key not in self._entries:
+                self._entries[key] = _new_entry(repository, configured=False)
 
         self._doc: dict[str, Any] = {
             "schema": SCHEMA,
@@ -293,20 +311,10 @@ class SupervisorStateWriter:
             "supervisor": {"last_contact": None, "last_status": None, "last_error": None},
             "reload": _reload_section(previous.get("reload")),
             "repositories": [],
-            "leftovers": [],
+            "leftovers": leftovers,
             "requests": (_dict_list(previous.get("requests")) or [])[-MAX_REQUESTS:],
-            "rotations": [],
+            "rotations": rotations,
         }
-        carried = previous.get("rotations")
-        for old in carried if isinstance(carried, list) else []:
-            item = _rotation(old)
-            if item is not None and all(o["store_slug"] != item["store_slug"] for o in self._doc["rotations"]):
-                self._doc["rotations"].append(item)
-        carried = previous.get("leftovers")
-        for old in carried if isinstance(carried, list) else []:
-            item = _leftover(old)
-            if item is not None and all(o["store_slug"] != item["store_slug"] for o in self._doc["leftovers"]):
-                self._doc["leftovers"].append(item)
         self._write()
 
     def _leftovers_of(self, key: str) -> list[dict]:
