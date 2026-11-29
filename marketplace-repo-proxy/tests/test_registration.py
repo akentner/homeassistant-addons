@@ -26,6 +26,7 @@ from app.access import AccessStore
 from app.options import Options, RepoSpec
 from app.paths import Paths
 from app.registration import LOCAL_USER, Registrar
+from app.status import StatusWriter, read_status
 from app.supervisor import DUPLICATE_ERROR_KEY, CallResult, SupervisorClient, store_slug
 from app.supervisor_state import (
     ERROR_CODES,
@@ -2359,3 +2360,50 @@ def test_failed_retry_replaces_an_older_refusal_reason(paths: Paths) -> None:
     (failed,) = _doc(paths, options)["leftovers"]
     assert (failed["reason"], failed["message"]) == ("error", "The Supervisor is unreachable")
     assert failed["since"] == refused["since"] and failed["store_slug"] == refused["store_slug"]
+
+
+# F3: the reload debt is durable before the new head is; a stop between the two writes loses nothing
+
+
+def _record_head(writer: StatusWriter, head: str) -> None:
+    writer.record(
+        SPEC_A.slug, status="ok", message="", branch="main", branch_source="upstream_default", head=head, addons=[],
+        refs_changed=True,
+    )
+
+
+def _status_head(paths: Paths) -> str:
+    doc = read_status(paths)
+    assert doc is not None
+    return doc["repositories"][0]["head"]
+
+
+def test_stop_between_the_reload_debt_and_the_head_write_loses_no_reload(paths: Paths) -> None:
+    options = _gate_options(SPEC_A)
+    client = _registered_stub(paths, options)
+    registrar = _gated(paths, options, client, Clock())
+    registrar.after_cycle(_status(a="ok"))  # the URL is in the store
+    writer = StatusWriter(paths, options.repositories, False, 5)
+    old, new = "1111111111aa", "2222222222bb"
+    _record_head(writer, old)  # a first-ever head is no change
+
+    def stop_after_the_debt(key: str) -> None:
+        registrar.note_head_changes([key])
+        raise KeyboardInterrupt  # the process ends between the two writes
+
+    writer.on_head_change = stop_after_the_debt
+    with pytest.raises(KeyboardInterrupt):
+        _record_head(writer, new)
+    assert _status_head(paths) == old  # the new head never became durable ...
+    assert _reload_doc(paths)["pending"] is True  # ... the reload it owes did
+    assert client.calls.count("RELOAD") == 0
+
+    restarted_client = StubClient(client.listing)
+    restarted = _gated(paths, options, restarted_client, Clock())
+    again = StatusWriter(paths, options.repositories, False, 5)
+    again.on_head_change = lambda key: restarted.note_head_changes([key]) and None
+    again.begin_cycle("startup")
+    _record_head(again, new)
+    assert again.head_changes == {SPEC_A.key} and _status_head(paths) == new
+    restarted.after_cycle(again.snapshot(), frozenset(again.head_changes))
+    assert restarted_client.calls == ["GET", "RELOAD"] and _reload_doc(paths)["pending"] is False

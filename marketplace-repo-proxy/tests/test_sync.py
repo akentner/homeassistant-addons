@@ -260,15 +260,13 @@ def _service(
     cycles: list[dict] = []
     holder: dict = {}
 
-    def fake_run_cycle(  # type: ignore[no-untyped-def]
-        paths_, options_, upstream_, log_, writer, stop=None, on_head_change=None
-    ):
+    def fake_run_cycle(paths_, options_, upstream_, log_, writer, stop=None):  # type: ignore[no-untyped-def]
         cycles.append(
             {
                 "start": fake.now,
                 "reason": writer.snapshot()["sync"]["reason"],
                 "trigger": paths.trigger_file.exists(),
-                "on_head_change": on_head_change,
+                "on_head_change": writer.on_head_change,
             }
         )
         if during is not None:
@@ -583,15 +581,15 @@ def test_valid_override_is_announced_and_reported(
     assert doc["repositories"][0]["status"] == "fetch_failed"
 
 
-# --- WR-05, M5: a head change is put on record for the store reload as soon as it is written ---------------------
+# --- WR-05, M5, F3: the store reload a head change owes is on record before the new head is written ---------------
 
 
-def test_run_cycle_reports_a_head_change_right_after_its_record(tmp_path: Path) -> None:
+def test_run_cycle_reports_a_head_change_before_the_new_head_is_written(tmp_path: Path) -> None:
     bare = make_upstream(tmp_path, "o", "a", GOOD)
     make_upstream(tmp_path, "o", "b", GOOD)
     options = _options(RepoSpec("o", "a"), RepoSpec("o", "b"))
     paths = Paths.under(tmp_path)
-    _cycle(tmp_path, options)  # a first-ever sync is no head change
+    old_head = _entry(_cycle(tmp_path, options), "o/a")["head"]  # a first-ever sync is no head change
     commit(bare, {"NEW": "x\n"}, "update")
     writer = StatusWriter(paths, options.repositories, True, 15)
     writer.begin_cycle("interval")
@@ -600,14 +598,20 @@ def test_run_cycle_reports_a_head_change_right_after_its_record(tmp_path: Path) 
     def hook(key: str) -> None:
         doc = read_status(paths)
         assert doc is not None
-        seen.append((key, _entry(doc, "o/a")["status"], _entry(doc, "o/b")["status"]))
+        seen.append((key, _entry(doc, "o/a")["head"], _entry(doc, "o/b")["status"]))
 
-    sync.run_cycle(
-        paths, options, file_upstream(tmp_path), logging.getLogger("test.sync"), writer, on_head_change=hook
-    )
-    # o/a is written, o/b is not fetched yet: a stop from here on cannot lose the change
-    assert seen == [("o/a", "ok", "pending")]
-    assert writer.head_changes == {"o/a"}
+    writer.on_head_change = hook
+    sync.run_cycle(paths, options, file_upstream(tmp_path), logging.getLogger("test.sync"), writer)
+    # The file still holds the old head of o/a, and o/b is not fetched yet: a stop here repeats the change
+    assert seen == [("o/a", old_head, "pending")]
+    doc = read_status(paths)
+    assert doc is not None and _entry(doc, "o/a")["head"] != old_head and writer.head_changes == {"o/a"}
+
+
+def test_service_wires_the_head_change_hook_of_its_writer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeTime()
+    with_registrar, _, _ = _service(tmp_path, fake, monkeypatch, registrar=StubRegistrar(fake))
+    assert with_registrar.writer.on_head_change is not None
 
 
 def test_head_change_is_noted_for_the_store_also_when_the_cycle_is_stopped(

@@ -10,10 +10,10 @@ unconfigured repositories whose store slug is no longer listed and revokes their
 Store reload (MRP-09, D-08): after the pass, one `POST /store/reload` when the served head of a repository whose
 `local` URL was in the store before the pass changed (D-28: `in_store`, whatever the registration value). At most one
 reload per sync interval: a change inside a closed window stays `pending`, which `run_due` sends from the sync wait
-loop once the window opens. `pending` is persisted in /data/supervisor.json as soon as the sync has recorded the moved
-head (`note_head_changes`), before the rest of the cycle, the pass and the reload call, and is cleared only by a
-successful reload: a stop in between leaves the reload owed. The window clock is in memory, so the first window after
-a restart is open.
+loop once the window opens. `pending` is persisted in /data/supervisor.json before status.json holds the moved head
+(`note_head_changes`, called by the status writer ahead of its own write), so also before the rest of the cycle, the
+pass and the reload call, and is cleared only by a successful reload: a stop at any point leaves the reload owed or
+the head change visible again. The window clock is in memory, so the first window after a restart is open.
 
 Operator requests (MRP-10, D-02, D-03): `mrp` never calls the Supervisor. It writes
 `{supervisor_requests_dir}/{16 hex}.json` with exactly `id`, `action`, `repository`, `created`; `run_due` unlinks each

@@ -313,3 +313,40 @@ def test_head_changes_are_cleared_by_begin_cycle_and_hold_one_key_per_repository
     _ok(writer, "Org/one", H3)
     assert writer.head_changes == set()
     assert _entry(_doc(paths), "Org/one")["last_change"] is not None
+
+
+# --- F3: whatever a head change owes is put on record before the new head becomes durable ------------------------
+
+
+def test_head_change_hook_runs_before_the_new_head_is_written(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    writer = StatusWriter(paths, SPECS, False, 15)
+    _ok(writer, "Org/one", H1)
+    seen: list[tuple[str, str]] = []
+
+    def hook(key: str) -> None:
+        seen.append((key, _doc(paths)["repositories"][0]["head"]))
+
+    writer.on_head_change = hook
+    _ok(writer, "Org/one", H1)  # the same head: no change, no hook
+    _ok(writer, "Org/one", H2)
+    assert seen == [("org/one", H1)]  # the file still held the old head when the hook ran
+    assert _doc(paths)["repositories"][0]["head"] == H2 and writer.head_changes == {"org/one"}
+
+
+def test_stop_in_the_head_change_hook_leaves_the_old_head_on_disk(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    writer = StatusWriter(paths, SPECS, False, 15)
+    _ok(writer, "Org/one", H1)
+
+    def stop(key: str) -> None:
+        raise KeyboardInterrupt  # the process ends between the debt write and the head write
+
+    writer.on_head_change = stop
+    with pytest.raises(KeyboardInterrupt):
+        _ok(writer, "Org/one", H2)
+    assert _doc(paths)["repositories"][0]["head"] == H1
+    restarted = StatusWriter(paths, SPECS, False, 15)
+    restarted.begin_cycle("startup")
+    _ok(restarted, "Org/one", H2)
+    assert restarted.head_changes == {"org/one"}  # the change is seen again instead of being lost

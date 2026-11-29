@@ -7,7 +7,7 @@ and need no lock. Field names are a contract: later phases may add fields but mu
 from __future__ import annotations
 
 import copy
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from app.gitops import sanitize
 from app.jsonio import atomic_write_json, read_json, utc_timestamp
@@ -60,6 +60,10 @@ class StatusWriter:
     `head_changes` holds the lower-case keys of the repositories whose served head moved in the current cycle (cleared
     by `begin_cycle`). head_changes compares against the head carried from the previous status.json, so a fresh
     /srv/git after a container start is not a change; a first-ever sync without a previous head is not one either.
+
+    `on_head_change(key)`, when set, runs for such a repository before its new head is written. What the change owes
+    elsewhere (the store reload, recorded in supervisor.json) is durable first: a stop between the two writes leaves
+    the old head on disk, so the next start sees the change again instead of losing it.
     """
 
     def __init__(
@@ -67,6 +71,7 @@ class StatusWriter:
     ) -> None:
         self._paths = paths
         self.head_changes: set[str] = set()
+        self.on_head_change: Callable[[str], None] | None = None
         previous = _previous_entries(paths)
         self._entries: dict[str, dict[str, Any]] = {}
         for spec in specs:
@@ -164,4 +169,6 @@ class StatusWriter:
                 entry["last_change"] = now
             if isinstance(previous_head, str) and isinstance(head, str) and head != previous_head:
                 self.head_changes.add(slug.lower())
+                if self.on_head_change is not None:
+                    self.on_head_change(slug.lower())  # before the write below, see the class docstring
         self._write()
