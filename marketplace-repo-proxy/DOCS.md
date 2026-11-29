@@ -222,8 +222,12 @@ docker exec addon_{repo-hash}_marketplace_repo_proxy mrp local remove example-or
 - `mrp local remove {owner/repo}` retries every leftover of the repository.
 - It removes the current registration only when `register_local` is `false` or the repository is no longer in
   `repositories`. Otherwise, with no leftover to retry, it answers `error: register_local_enabled`.
-- Removing a store repository also revokes the `local` URL that served it. When `register_local` is turned on again
-  later, the add-on registers a new `local` URL.
+- Removing a store repository also revokes the `local` URL that served it, as long as that URL still is this store
+  repository (not after a hostname change). When `register_local` is turned on again later, the add-on registers a new
+  `local` URL.
+- A removal of the current registration that was refused while `register_local` was `false` is forgotten once
+  `register_local` is `true` again and the repository is registered: it is the current registration, not a leftover, and
+  `mrp local remove` does not touch it.
 - Success prints `removed: {owner/repo}: store repository removed (see mrp local status)`; the registration is then
   `missing` (an unconfigured repository disappears from the list).
 - The Supervisor refuses to remove a store repository that installed add-ons still use. The command prints

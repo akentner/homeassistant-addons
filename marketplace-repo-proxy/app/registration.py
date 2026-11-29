@@ -376,6 +376,7 @@ class Registrar:
         url = self.local_url(spec, entry["hash"])
         slug, masked = store_slug(url), masked_store_url(self.base, spec.owner, spec.name, entry["hash"])
         if slug in present:
+            self._drop_current_leftover(spec, slug)
             self.state.set_repository(spec.slug, in_store=True, error=None, store_slug=slug, masked_url=masked)
             return
         try:
@@ -387,6 +388,7 @@ class Registrar:
                 self.log.warning("store: registration of %s failed: %s", spec.slug, code)
             return
         if result.ok or result.duplicate:
+            self._drop_current_leftover(spec, slug)
             self.state.set_repository(spec.slug, in_store=True, error=None, store_slug=slug, masked_url=masked)
             self.log.info("store: %s registered as %s (%s)", spec.slug, slug, masked)
             return
@@ -402,9 +404,37 @@ class Registrar:
     def _to_register(self, repository: str) -> bool:
         return self.options.register_local and self.options.find(repository) is not None
 
-    def _revoke_label(self, repository: str, user: Any) -> bool:
-        """Revoke a reserved label the proxy owns; anything else (a hand-edited user, None) is left alone."""
-        if not isinstance(user, str) or not is_reserved(user):
+    def _drop_current_leftover(self, spec: RepoSpec, slug: str) -> None:
+        """A leftover that names the registration a repository wants and has is none: it stems from a removal that
+        was refused or failed while `register_local` was off."""
+        if self._has_leftover(slug) and self.state.drop_leftover(slug):
+            self.log.info("store: leftover %s of %s is the current registration again; dropped", slug, spec.slug)
+
+    def _local_slug(self, repository: str) -> str | None:
+        """Store slug of the repository's `local` entry under this hostname, or None when there is no usable one."""
+        entry = self.access.get(repository, LOCAL_USER)
+        hash_ = entry.get("hash") if entry is not None else None
+        if not isinstance(hash_, str) or not HASH_RE.fullmatch(hash_):
+            return None
+        try:
+            owner, name = parse_repository(repository)
+        except (TypeError, ValueError):
+            return None
+        return store_slug(store_url(self.base, owner, name, hash_))
+
+    def _revoke_label(self, repository: str, user: Any, slug: Any) -> bool:
+        """Revoke a label the proxy owns, only while it still is the store repository `slug`.
+
+        A retired label carries its slug; the `local` entry must compute to it (after a hostname change or a hand
+        edit it serves another store URL). Anything else (a hand-edited user, None) is left alone.
+        """
+        if not isinstance(user, str) or not isinstance(slug, str) or not is_reserved(user):
+            return False
+        retired = RETIRED_RE.fullmatch(user)
+        if retired is not None:
+            if retired.group(1) != slug:
+                return False
+        elif user != LOCAL_USER or self._local_slug(repository) != slug:
             return False
         return self.access.revoke(repository, user, specs=self.options.repositories, system=True)
 
@@ -415,14 +445,14 @@ class Registrar:
             if slug in present:
                 continue
             if user != LOCAL_USER or not self._to_register(repository):
-                self._revoke_label(repository, user)
+                self._revoke_label(repository, user, slug)
             self.state.drop_leftover(slug)
             self.log.info("store: leftover %s of %s is gone; dropped", slug, repository)
         for repository in self.state.unconfigured_repositories():
             current = self.state.repository(repository) or {}
             if current.get("store_slug") in present or self.state.leftovers(repository):
                 continue
-            self._revoke_label(repository, LOCAL_USER)
+            self._revoke_label(repository, LOCAL_USER, current.get("store_slug"))
             self.state.drop_repository(repository)
             self.log.info(
                 "store: %s is no longer configured and its store repository is gone; local entry revoked", repository
@@ -635,18 +665,23 @@ class Registrar:
             return "rejected", "repository_unknown"
         repository = spec.slug if spec is not None else (current or leftovers[0])["repository"]
 
-        # Targets: slugs recorded from the proxy's own URLs only (never a slug from the store list)
+        # Targets: slugs recorded from the proxy's own URLs only (never a slug from the store list). The current
+        # registration is one only when it may be removed, also when an old refusal lists it as a leftover.
+        removes_current = spec is None or not self.options.register_local
+        slug = current.get("store_slug") if current else None
+        current_slug = slug if isinstance(slug, str) and _SLUG_RE.fullmatch(slug) else None
         targets: dict[str, dict[str, Any]] = {}
         for item in leftovers:
+            if item["store_slug"] == current_slug and not removes_current:
+                continue
             targets[item["store_slug"]] = {
                 "user": item.get("user"), "masked_url": item.get("masked_url") or "",
                 "revoked": item.get("revoked") is True, "current": False,
             }
-        removes_current = spec is None or not self.options.register_local
-        slug = current.get("store_slug") if current else None
-        if removes_current and isinstance(slug, str) and _SLUG_RE.fullmatch(slug):
+        if removes_current and current_slug is not None:
             target = targets.setdefault(
-                slug, {"user": LOCAL_USER, "masked_url": current.get("masked_url") or "", "revoked": False}
+                current_slug,
+                {"user": LOCAL_USER, "masked_url": (current or {}).get("masked_url") or "", "revoked": False},
             )
             target["current"] = True
         if not targets:
@@ -692,7 +727,7 @@ class Registrar:
                 return "refused"
             if not (result.ok or result.not_found):
                 return "failed"
-        self._revoke_label(repository, target["user"])
+        self._revoke_label(repository, target["user"], slug)
         self.state.drop_leftover(slug)
         if target["current"]:
             if spec is not None:

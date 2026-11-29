@@ -1965,3 +1965,60 @@ def test_rotation_whose_add_and_recheck_get_no_answer_keeps_both_urls(
     assert _entry(_doc(paths, options), SPEC_A)["store_slug"] == _slug_of(old)
     assert any("is not confirmed yet" in m for m in _messages(caplog, logging.WARNING))
     assert not HEX32_RE.search(caplog.text)
+
+
+# WR-04, H3: a leftover that names the active registration is no removal target and no leftover once it is wanted
+
+
+def test_refused_removal_is_no_leftover_once_registration_is_on_again(
+    paths: Paths, fake: Fake, caplog: pytest.LogCaptureFixture
+) -> None:
+    _, _, old, slug = _refused(paths, fake)
+    options = _options(SPEC_A)  # the operator gave up and turned register_local back on
+    registrar = _registrar(paths, options, fake.client())
+    assert _entry(_doc(paths, options), SPEC_A)["registration"] == "leftover"
+    caplog.set_level(logging.INFO)
+    registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert doc["leftovers"] == []
+    assert (entry["registration"], entry["in_store"], entry["store_slug"]) == ("registered", True, slug)
+    assert "message" not in entry and _local(paths, SPEC_A) == old
+    assert f"store: leftover {slug} of {SPEC_A.slug} is the current registration again; dropped" in _messages(caplog)
+
+
+def test_remove_request_never_targets_the_active_registration_through_an_old_refusal(paths: Paths, fake: Fake) -> None:
+    _, _, old, slug = _refused(paths, fake)
+    fake.state.in_use.discard(slug)  # the add-ons are gone; a DELETE would succeed now
+    options = _options(SPEC_A)
+    registrar = _registrar(paths, options, fake.client())  # no pass yet: the old refusal is still on record
+    _request(paths)
+    registrar.run_due()
+    assert _outcome(paths) == ("rejected", "register_local_enabled")
+    assert _deletes(fake) == [slug]  # only the refused one
+    assert slug in fake.state.repos and _local(paths, SPEC_A) == old and _link(paths, old).is_symlink()
+
+
+def _moved(paths: Paths, options: Options, fake: Fake) -> Registrar:
+    """The same /data under another hostname: the `local` entry now serves a different store URL."""
+    return Registrar(paths, options, fake.client(), "other-host", logging.getLogger("test.store"))
+
+
+def test_gone_leftover_revokes_local_only_while_it_is_that_store_repository(paths: Paths, fake: Fake) -> None:
+    _, options, old, slug = _refused(paths, fake)  # leftover (slug, user `local`), register_local false
+    fake.state.repos.pop(slug)  # removed in the Supervisor UI
+    _moved(paths, options, fake).register_pass(_ok_status(SPEC_A))
+    doc = read_supervisor_state(paths)
+    assert doc is not None and doc["leftovers"] == []
+    assert _local(paths, SPEC_A) == old and _link(paths, old).is_symlink()
+
+
+def test_remove_request_revokes_local_only_while_it_is_that_store_repository(paths: Paths, fake: Fake) -> None:
+    _, options, old, slug = _refused(paths, fake)
+    fake.state.in_use.discard(slug)
+    registrar = _moved(paths, options, fake)
+    _request(paths)
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "")
+    assert _deletes(fake) == [slug, slug] and slug not in fake.state.repos
+    assert _local(paths, SPEC_A) == old and _link(paths, old).is_symlink()
