@@ -1,9 +1,11 @@
 name: "Marketplace Repo Proxy"
 description: "Read-only git proxy that serves private GitHub add-on repositories to the HA store under per-user URLs"
-version: "0.1.0-1"
+version: "0.1.0-2"
 stage: "experimental"
 slug: "marketplace_repo_proxy"
 init: false
+hassio_api: true
+hassio_role: manager
 arch:
   - amd64
 image: "ghcr.io/akentner/homeassistant-addons/{arch}-marketplace_repo_proxy"
