@@ -1,3 +1,27 @@
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.111.1
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.111.1
+
+3 PRs. 1 fixed. No action needed to upgrade
+
+### Changes
+
+- **Cost tracking and pricing:** Fixed failed requests being recorded as zero-cost rows in spend logs and daily usage
+  (#54608) <sup>Also in [1.108.21](https://github.com/BerriAI/litellm/releases/tag/v1.108.21)</sup>
+
+---
+
+Backport #54993 · Backport #55005 · [Full changelog](https://github.com/BerriAI/litellm/compare/v1.111.0...v1.111.1)
+
 ## Verify Docker Image Signature
 
 ```bash
