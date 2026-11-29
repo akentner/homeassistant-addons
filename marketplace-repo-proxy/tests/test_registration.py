@@ -1704,3 +1704,33 @@ def test_remove_request_retries_an_orphaned_leftover(paths: Paths, fake: Fake) -
     doc = _doc(paths, options)
     assert doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "registered"
     assert _local(paths, SPEC_A) == new and _link(paths, new).is_symlink()
+
+
+# --- review fixes (02-REVIEW.md, 02-REVIEW-CODEX.md) ----------------------------------------------------------------
+
+
+def _append_access_entries(paths: Paths, *entries: dict) -> None:
+    """Add raw entries to access.json the way a hand edit (or an older version) would."""
+    doc = json.loads(paths.access_file.read_text())
+    doc["entries"].extend(entries)
+    paths.access_file.write_text(json.dumps(doc))
+
+
+def test_pass_revokes_only_system_entries_retired_by_a_rotation(paths: Paths, fake: Fake) -> None:
+    """IN-01, M4: a `local.{8 hex}` label alone does not make an entry a rotation remnant."""
+    options = _options(SPEC_A)
+    _register(paths, fake, SPEC_A)
+    created = "2026-01-01T00:00:00Z"
+    foreign = {"repository": SPEC_A.slug, "user": "local.0a1b2c3d", "hash": secrets.token_hex(16),
+               "created": created, "source": "cli"}
+    unmarked = {"repository": SPEC_A.slug, "user": "local.4e5f6a7b", "hash": secrets.token_hex(16),
+                "created": created, "source": "system"}
+    _append_access_entries(paths, foreign, unmarked)
+    registrar = _registrar(paths, options, fake.client())
+    for _ in range(2):
+        registrar.register_pass(_ok_status(SPEC_A))
+    store = AccessStore(paths)
+    assert store.get(SPEC_A.slug, "local.0a1b2c3d") == foreign
+    assert store.get(SPEC_A.slug, "local.4e5f6a7b") == unmarked
+    doc = _doc(paths, options)
+    assert doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "registered"

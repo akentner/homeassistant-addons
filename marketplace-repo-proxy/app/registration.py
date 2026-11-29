@@ -234,12 +234,16 @@ class Registrar:
                                  type(exc).__name__)
 
     def _retired_entries(self, spec: RepoSpec) -> list[dict]:
-        """Access entries `local.{slug}` of one repository: remnants of an interrupted rotation (a completed rotation
-        never leaves one, D-11)."""
+        """Access entries `local.{slug}` that a rotation retired: remnants of an interrupted rotation (a completed
+        rotation never leaves one, D-11). Only `source: system` entries with the `retired` stamp of
+        `retire_and_replace` count; another entry with such a label (a hand edit, an older version) is not ours."""
         return [
             entry
             for entry in self.access.list_entries(spec.slug)
-            if isinstance(entry.get("user"), str) and RETIRED_RE.fullmatch(entry["user"])
+            if isinstance(entry.get("user"), str)
+            and RETIRED_RE.fullmatch(entry["user"])
+            and entry.get("source") == "system"
+            and isinstance(entry.get("retired"), str)
         ]
 
     def _has_leftover(self, slug: str) -> bool:
