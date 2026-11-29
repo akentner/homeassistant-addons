@@ -276,17 +276,23 @@ old URL keeps serving until the store has the new one:
 
 - The store lists the candidate: the old URL is revoked, and its store repository is reported as `interrupted` while it
   is still listed.
-- The store does not list the candidate, and less than two sync intervals have passed since the rotation started: both
-  URLs keep serving. For a repository that synced `ok` with `register_local: true` the sync sends the add again. A
-  rejection of that second add, or `register_local: false`, does not end the rotation, because neither says anything
-  about the first add.
-- The store does not list the candidate two sync intervals after the start (and the store list of that sync is
-  available): no add can still be running. The rotation is rolled back: the old URL stays the registration, the new one
-  is dropped, and the log shows `store: interrupted rotation of {owner/repo} rolled back; old registration kept`.
+- The store does not list the candidate, and less than two sync intervals have passed since the latest add was sent for
+  it (`last_attempt`): both URLs keep serving. During the first two sync intervals of a rotation, the sync sends the add
+  again for a repository that synced `ok` with `register_local: true`, but never while the latest add may still be in
+  flight (180 seconds, the client timeout of an add). A rejection of such a repeat, or `register_local: false`, does not
+  end the rotation, because neither says anything about an earlier add.
+- The store does not list the candidate two sync intervals after the latest add (and the store list of that sync is
+  available): the rotation is rolled back. The old URL stays the registration, the new one is dropped, and the log shows
+  `store: interrupted rotation of {owner/repo} rolled back; old registration kept`.
 - A candidate that nothing serves any more (its `local` entry was removed by hand, or the repository was removed from
-  `repositories`) stays on record for the same two intervals. When it appears in the store after all, it is reported as
-  an `interrupted` leftover; remove it with `mrp local remove`.
-- While a rotation is open, `mrp local rotate` answers `error: rotation_pending`.
+  `repositories`) stays on record for the same time. When it appears in the store after all, it is reported as an
+  `interrupted` leftover; remove it with `mrp local remove`.
+- The Supervisor gives no bound for an add it still runs, so a candidate that was given up keeps a tombstone
+  (`tombstones[]` in `/data/supervisor.json`). When its store repository appears in a later store list, it is reported
+  as an `interrupted` leftover, which `mrp local remove` removes. The tombstone is dropped then, or when a store list
+  shows the store repository absent seven days after the rollback.
+- While a rotation is open, `mrp local rotate` answers `error: rotation_pending`. A tombstone does not block a new
+  rotation.
 
 A repository that was removed from `repositories` while its store repository is still listed has no entry in
 `leftovers[]`, but its registration is `leftover` too (`configured: false`). Remove it with `mrp local remove` or in the
@@ -640,7 +646,16 @@ Example:
       "store_slug": "{8 hex}",
       "old_slug": "{8 hex}",
       "masked_url": "http://{repo-hash}-marketplace-repo-proxy:8080/repo/example-org/beta-addons/77aa…",
-      "started": "2026-11-18T12:25:00Z"
+      "started": "2026-11-18T12:25:00Z",
+      "last_attempt": "2026-11-18T12:25:00Z"
+    }
+  ],
+  "tombstones": [
+    {
+      "repository": "example-org/beta-addons",
+      "store_slug": "{8 hex}",
+      "masked_url": "http://{repo-hash}-marketplace-repo-proxy:8080/repo/example-org/beta-addons/c0de…",
+      "rolled_back": "2026-11-17T09:00:00Z"
     }
   ]
 }
@@ -692,7 +707,13 @@ Example:
 | `rotations[].store_slug`       | string            | Supervisor identity (8 hex characters) of the candidate: the new URL whose add was sent.                                                                                                                                                                                         |
 | `rotations[].old_slug`         | string or null    | Supervisor identity of the URL that is being replaced.                                                                                                                                                                                                                           |
 | `rotations[].masked_url`       | string            | The candidate URL with the hash masked; empty when unknown.                                                                                                                                                                                                                      |
-| `rotations[].started`          | timestamp         | When the rotation started; a rollback happens no earlier than two sync intervals after it.                                                                                                                                                                                       |
+| `rotations[].started`          | timestamp         | When the rotation started. The add is repeated only within two sync intervals after it.                                                                                                                                                                                          |
+| `rotations[].last_attempt`     | timestamp or null | When the latest add was sent for the candidate; null when none was. A rollback happens no earlier than two sync intervals after it.                                                                                                                                              |
+| `tombstones`                   | list              | Candidates that were given up without ever being listed, see [Open rotations](#open-rotations). Empty most of the time.                                                                                                                                                          |
+| `tombstones[].repository`      | string            | `owner/repo` the candidate belonged to.                                                                                                                                                                                                                                          |
+| `tombstones[].store_slug`      | string            | Supervisor identity (8 hex characters) of the candidate.                                                                                                                                                                                                                         |
+| `tombstones[].masked_url`      | string            | The candidate URL with the hash masked; empty when unknown.                                                                                                                                                                                                                      |
+| `tombstones[].rolled_back`     | timestamp         | When the candidate was given up; the tombstone is kept for seven days after it.                                                                                                                                                                                                  |
 
 ### Sync trigger
 

@@ -34,15 +34,18 @@ without an answer, or a stop after the record was written, has an unknown outcom
 candidate known whatever happens to the access labels or the options. Every pass settles by presence:
 
 - the store lists the candidate: leftover `interrupted` for a listed old slug, then the revoke of the retired entry;
-- it does not, and less than two sync intervals have passed since the rotation started: both URLs keep serving. A
-  repository that wants a registration gets the add again, but neither its rejection nor `register_local: false`
-  rolls back, because they say nothing about the first add;
-- it does not, two intervals have passed and the list of this pass is fresh: no add can still be running, so the
-  rotation is rolled back (the old entry is `local` again).
+- it does not, and less than two sync intervals have passed since the latest add was sent (`last_attempt`, else the
+  start): both URLs keep serving. Within two intervals of the start, a repository that wants a registration gets the
+  add again, but never while the latest one may still be in flight (the client timeout of the add). Neither a
+  rejection of such a repeat nor `register_local: false` rolls back, because they say nothing about an earlier add;
+- it does not, two intervals have passed since the latest add and the list of this pass is fresh: the rotation is
+  rolled back (the old entry is `local` again) and the candidate gets a tombstone.
 
 A candidate that nothing serves any more (its `local` entry is gone, the repository left the options) stays on record
-for the same time: when it lands late, it becomes leftover `interrupted`. While a record or a retired entry exists, a
-rotate request answers `rotation_pending`.
+for the same time and gets a tombstone as well. A tombstone is the last handle on a candidate: the Supervisor gives no
+bound for an add it still runs, so a slug that appears in a later list becomes leftover `interrupted`, which
+`mrp local remove` can target. A tombstone is dropped then, or when a list shows the slug absent seven days after the
+rollback. While a rotation record or a retired entry exists, a rotate request answers `rotation_pending`.
 
 Leftover detection (D-10, D-28; report only): a recorded slug that differs from the slug the pass records now and is
 still listed (hand edit of access.json, hostname change) becomes leftover `orphaned`. Only `mrp local remove` deletes
@@ -66,7 +69,7 @@ from app.gitops import sanitize
 from app.jsonio import utc_timestamp
 from app.options import Options, RepoSpec, parse_repository
 from app.paths import Paths
-from app.supervisor import CallResult, SupervisorClient, SupervisorRefused, mask_text, store_slug
+from app.supervisor import TIMEOUTS, CallResult, SupervisorClient, SupervisorRefused, mask_text, store_slug
 from app.supervisor_state import SupervisorStateWriter
 from app.urls import internal_base, masked_store_url, store_url
 
@@ -81,6 +84,8 @@ _ACTION_RE = re.compile(r"[a-z][a-z_]{0,31}")
 _SLUG_RE = re.compile(r"[0-9a-f]{8}")
 RETIRED_RE = re.compile(LOCAL_USER + r"\.([0-9a-f]{8})")  # `local.{old store slug}`: only between retire and revoke
 INVALID_REQUEST = "ignored an invalid supervisor request file"
+ADD_CALL = ("POST", "/store/repositories")  # its client timeout is how long an add may be in flight for the client
+TOMBSTONE_SECONDS = 7 * 24 * 3600  # how long a given-up candidate is watched for a late commit
 
 
 def _failure(result: CallResult, http_code: str) -> tuple[str, int | None]:
@@ -234,6 +239,7 @@ class Registrar:
         wants = {spec.key: self.options.register_local and statuses.get(spec.key) == "ok" for spec in specs}
         recorded = bool(
             self.state.leftovers() or self.state.unconfigured_repositories() or self.state.rotations()
+            or self.state.tombstones()
         )
         remnants = {spec.key: self._retired_entries(spec) for spec in specs}
         before = {spec.key: self.state.repository(spec.slug) or {} for spec in specs}
@@ -302,6 +308,7 @@ class Registrar:
                                  type(exc).__name__)
         try:
             self._watch_rotations(present)
+            self._watch_tombstones(present)
         except Exception as exc:
             self.log.warning("store: rotation check failed: internal error (%s)", type(exc).__name__)
 
@@ -330,10 +337,10 @@ class Registrar:
         """Settle a rotation that stopped after the retire write, decided by the store list (D-09, D-11).
 
         The retired URL keeps serving until the store lists the candidate. A listed candidate completes the rotation.
-        A missing one keeps the rotation open for two sync intervals after its start (a repository that wants a
-        registration gets the add again; its rejection settles nothing) and is rolled back after that, with the fresh
-        list of this pass. Returns True when no retired entry is left, False while the outcome is open (the state of
-        the repository is written here).
+        A missing one keeps the rotation open until two sync intervals after the latest add (a repository that wants
+        a registration gets the add again inside the retry window; its rejection settles nothing) and is rolled back
+        after that, with the fresh list of this pass; the candidate then keeps a tombstone. Returns True when no
+        retired entry is left, False while the outcome is open (the state of the repository is written here).
         """
         latest = max(remnants, key=lambda item: item["retired"])
         rest = [item for item in remnants if item is not latest]
@@ -354,13 +361,15 @@ class Registrar:
             record = self._record_of(spec.slug, new_slug) or {}
         if new_slug not in present:
             if self._expired(record):
-                # Two intervals after the start no add can still be running, and the list of this pass is fresh
+                # Two intervals after the latest add, with the fresh list of this pass. The Supervisor gives no
+                # bound for an add it still runs, so the candidate keeps a tombstone.
                 self._roll_back(spec, latest["user"])
-                self.state.drop_rotation(new_slug)
+                self._bury(record)
                 return self._recover_rotation(spec, rest, wants_add, present) if rest else True
             had_error = self._had_error(spec)
             code, status = None, None
-            if self.options.register_local and wants_add:
+            if self.options.register_local and wants_add and self._may_resend(record):
+                self.state.mark_rotation_attempt(new_slug, utc_timestamp(self.wall()))  # before it is sent
                 try:
                     result = self.client.add_repository(self.local_url(spec, new["hash"]))
                 except SupervisorRefused as exc:
@@ -385,16 +394,61 @@ class Registrar:
         return next((item for item in self.state.rotations(repository) if item["store_slug"] == slug), None)
 
     def _expired(self, record: dict) -> bool:
-        """True once two sync intervals have passed since the rotation started: no add can still be running."""
-        started = _epoch(record.get("started"))
-        return started is not None and self.wall() - started >= 2 * self.interval_seconds
+        """True once two sync intervals have passed since the latest add of the rotation (its start when none was
+        sent): the deadline follows every repeat, so no add is judged before it had that time."""
+        stamps = [_epoch(record.get("started")), _epoch(record.get("last_attempt"))]
+        anchor = max((stamp for stamp in stamps if stamp is not None), default=None)
+        return anchor is not None and self.wall() - anchor >= 2 * self.interval_seconds
+
+    def _may_resend(self, record: dict) -> bool:
+        """True when the add may be sent again: inside the retry window (two sync intervals after the start, so the
+        deadline cannot move forever) and not while the latest add may still be in flight for the client."""
+        now = self.wall()
+        started, attempt = _epoch(record.get("started")), _epoch(record.get("last_attempt"))
+        if started is None or now - started >= 2 * self.interval_seconds:
+            return False
+        return attempt is None or now - attempt >= TIMEOUTS[ADD_CALL]
+
+    def _bury(self, record: dict) -> None:
+        """Give an unsettled candidate up: the record becomes a tombstone."""
+        self.state.add_tombstone(
+            repository=record["repository"], store_slug=record["store_slug"],
+            masked_url=record.get("masked_url") or "", rolled_back=utc_timestamp(self.wall()),
+        )
+        self.state.drop_rotation(record["store_slug"])
+
+    def _report_candidate(self, repository: str, slug: str, masked_url: str) -> None:
+        """A candidate that is listed although nothing settled it: leftover `interrupted` (never deleted here)."""
+        if self.options.find(repository) is None and self.state.repository(repository) is None:
+            self.state.set_repository(repository, in_store=False, configured=False)  # a row to show it in
+        if self._has_leftover(slug):
+            return
+        label = self._label_of(repository, slug)
+        self.state.add_leftover(
+            repository=repository, store_slug=slug, user=label, masked_url=masked_url, reason="interrupted",
+            revoked=label is None,
+        )
+        self.log.warning("store: %s leftover %s (%s)", repository, slug, "interrupted")
+
+    def _watch_tombstones(self, present: set[str]) -> None:
+        """A given-up candidate that shows up after all becomes a leftover; a tombstone is dropped then, or when
+        this list shows the slug absent seven days after the rollback."""
+        for item in self.state.tombstones():
+            slug = item["store_slug"]
+            if slug in present:
+                self._report_candidate(item["repository"], slug, item.get("masked_url") or "")
+                self.state.drop_tombstone(slug)
+                continue
+            rolled = _epoch(item.get("rolled_back"))
+            if rolled is not None and self.wall() - rolled >= TOMBSTONE_SECONDS:
+                self.state.drop_tombstone(slug)
 
     def _watch_rotations(self, present: set[str]) -> None:
         """Rotation records the per-repository recovery does not own: the candidate is no longer one half of a served
         pair (its `local` entry is gone or replaced, or the repository left the options).
 
-        A candidate that lands after all is reported as leftover `interrupted` (never deleted here); a record is
-        dropped two sync intervals after the rotation started.
+        A candidate that lands after all is reported as leftover `interrupted` (never deleted here); a record
+        becomes a tombstone two sync intervals after the latest add.
         """
         for record in self.state.rotations():
             repository, slug = record["repository"], record["store_slug"]
@@ -406,18 +460,10 @@ class Registrar:
                 self.state.drop_rotation(slug)  # the candidate simply is the `local` entry: the pass reports it
                 continue
             if slug in present:
-                if spec is None and self.state.repository(repository) is None:
-                    self.state.set_repository(repository, in_store=False, configured=False)  # a row to show it in
-                if not self._has_leftover(slug):
-                    label = self._label_of(repository, slug)
-                    self.state.add_leftover(
-                        repository=repository, store_slug=slug, user=label,
-                        masked_url=record.get("masked_url") or "", reason="interrupted", revoked=label is None,
-                    )
-                    self.log.warning("store: %s leftover %s (%s)", repository, slug, "interrupted")
+                self._report_candidate(repository, slug, record.get("masked_url") or "")
                 self.state.drop_rotation(slug)
             elif self._expired(record):
-                self.state.drop_rotation(slug)
+                self._bury(record)
 
     def _roll_back(self, spec: RepoSpec, retired_user: str) -> None:
         """Undo the retire write of an interrupted rotation: the old `local` entry is current again."""
@@ -744,9 +790,10 @@ class Registrar:
         # The candidate is on record before the add is sent: from here on its outcome is unknown until the store
         # says otherwise, also when this process stops while the Supervisor still clones. An exception from the
         # call leaves the pair and the record for the next pass.
+        now = utc_timestamp(self.wall())
         self.state.set_rotation(
-            repository=spec.slug, store_slug=new_slug, old_slug=old_slug, masked_url=new_masked,
-            started=utc_timestamp(self.wall()),
+            repository=spec.slug, store_slug=new_slug, old_slug=old_slug, masked_url=new_masked, started=now,
+            last_attempt=now,
         )
         outcome = "failed"  # a refused call was never sent
         try:

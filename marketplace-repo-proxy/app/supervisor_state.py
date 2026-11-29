@@ -26,9 +26,13 @@ LEFTOVER_REASONS), a fixed `message` and `revoked`. A repository with a leftover
 `code`, `finished`); `mrp local` waits for its id there.
 
 `rotations` lists the rotations that are not settled yet: `repository`, `store_slug` (the candidate: the new URL whose
-add was sent), `old_slug`, the candidate's `masked_url` and `started` (UTC). The record is written before the add is
-sent and does not depend on any access label, so the candidate stays known through option changes, hand edits and
-later failures until the store list has settled it.
+add was sent), `old_slug`, the candidate's `masked_url`, `started` and `last_attempt` (UTC; the latest add that was
+sent for it, None when none was). The record is written before the add is sent and does not depend on any access
+label, so the candidate stays known through option changes, hand edits and later failures until the store list has
+settled it.
+
+`tombstones` lists candidates that were given up without ever being listed (`repository`, `store_slug`, `masked_url`,
+`rolled_back`): an add can still commit after the rollback, and the slug is the only handle left on it.
 """
 
 from __future__ import annotations
@@ -246,13 +250,31 @@ def _rotation(old: Any) -> dict[str, Any] | None:
     slug = old.get("store_slug")
     if not isinstance(slug, str) or not _SLUG_RE.fullmatch(slug):
         return None
-    previous, started = old.get("old_slug"), old.get("started")
+    previous, started, attempt = old.get("old_slug"), old.get("started"), old.get("last_attempt")
     return {
         "repository": old["repository"],
         "store_slug": slug,
         "old_slug": previous if isinstance(previous, str) and _SLUG_RE.fullmatch(previous) else None,
         "masked_url": _masked_url(old.get("masked_url")),
         "started": started if isinstance(started, str) and _TIMESTAMP_RE.fullmatch(started) else utc_timestamp(),
+        "last_attempt": attempt if isinstance(attempt, str) and _TIMESTAMP_RE.fullmatch(attempt) else None,
+    }
+
+
+def _tombstone(old: Any) -> dict[str, Any] | None:
+    """A tombstone with typed fields only, or None when it names no repository or no valid slug. A missing or
+    malformed `rolled_back` becomes now: the retention then counts from here."""
+    if not isinstance(old, dict) or not isinstance(old.get("repository"), str):
+        return None
+    slug = old.get("store_slug")
+    if not isinstance(slug, str) or not _SLUG_RE.fullmatch(slug):
+        return None
+    rolled = old.get("rolled_back")
+    return {
+        "repository": old["repository"],
+        "store_slug": slug,
+        "masked_url": _masked_url(old.get("masked_url")),
+        "rolled_back": rolled if isinstance(rolled, str) and _TIMESTAMP_RE.fullmatch(rolled) else utc_timestamp(),
     }
 
 
@@ -289,6 +311,12 @@ class SupervisorStateWriter:
             item = _rotation(old)
             if item is not None and all(o["store_slug"] != item["store_slug"] for o in rotations):
                 rotations.append(item)
+        tombstones: list[dict[str, Any]] = []
+        carried = previous.get("tombstones")
+        for old in carried if isinstance(carried, list) else []:
+            item = _tombstone(old)
+            if item is not None and all(o["store_slug"] != item["store_slug"] for o in tombstones):
+                tombstones.append(item)
         # An unconfigured repository keeps its row while anything of it is on record: a store slug, a leftover or
         # the candidate of an open rotation
         named = {item["repository"].lower(): item["repository"] for item in leftovers + rotations}
@@ -314,6 +342,7 @@ class SupervisorStateWriter:
             "leftovers": leftovers,
             "requests": (_dict_list(previous.get("requests")) or [])[-MAX_REQUESTS:],
             "rotations": rotations,
+            "tombstones": tombstones,
         }
         self._write()
 
@@ -505,12 +534,13 @@ class SupervisorStateWriter:
         return copy.deepcopy(items)
 
     def set_rotation(
-        self, *, repository: str, store_slug: str, old_slug: str | None, masked_url: str, started: str
+        self, *, repository: str, store_slug: str, old_slug: str | None, masked_url: str, started: str,
+        last_attempt: str | None = None,
     ) -> None:
         """Record (or replace) the open rotation of one candidate slug."""
         item = _rotation(
             {"repository": repository, "store_slug": store_slug, "old_slug": old_slug, "masked_url": masked_url,
-             "started": started}
+             "started": started, "last_attempt": last_attempt}
         )
         if item is None:
             raise ValueError("invalid rotation record")
@@ -525,6 +555,40 @@ class SupervisorStateWriter:
         if len(kept) == len(items):
             return False
         self._doc["rotations"] = kept
+        self._write()
+        return True
+
+    def mark_rotation_attempt(self, store_slug: str, when: str) -> bool:
+        """Set `last_attempt` of one rotation record (before an add is sent); False when there is none."""
+        for item in self._doc["rotations"]:
+            if item["store_slug"] == store_slug:
+                item["last_attempt"] = when if isinstance(when, str) and _TIMESTAMP_RE.fullmatch(when) else None
+                self._write()
+                return True
+        return False
+
+    def tombstones(self) -> list[dict]:
+        """Copies of the tombstones: candidates that were given up without ever being listed."""
+        return copy.deepcopy(self._doc["tombstones"])
+
+    def add_tombstone(self, *, repository: str, store_slug: str, masked_url: str, rolled_back: str) -> None:
+        """Record (or replace) the tombstone of one candidate slug."""
+        item = _tombstone(
+            {"repository": repository, "store_slug": store_slug, "masked_url": masked_url, "rolled_back": rolled_back}
+        )
+        if item is None:
+            raise ValueError("invalid tombstone")
+        kept = [o for o in self._doc["tombstones"] if o["store_slug"] != item["store_slug"]]
+        self._doc["tombstones"] = kept + [item]
+        self._write()
+
+    def drop_tombstone(self, store_slug: str) -> bool:
+        """Remove the tombstone of one slug; False (no write) when there is none."""
+        items = self._doc["tombstones"]
+        kept = [o for o in items if o["store_slug"] != store_slug]
+        if len(kept) == len(items):
+            return False
+        self._doc["tombstones"] = kept
         self._write()
         return True
 

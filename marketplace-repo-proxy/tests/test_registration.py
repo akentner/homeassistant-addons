@@ -1811,6 +1811,8 @@ class Wall:
 
 
 BOUND = 2 * 15 * 60  # two sync intervals of the default options
+ADD_TIMEOUT = 180  # client timeout of POST /store/repositories
+WEEK = 7 * 24 * 3600
 
 
 def _timed(paths: Paths, options: Options, client: Any, wall: Wall) -> Registrar:
@@ -1821,6 +1823,12 @@ def _rotations(paths: Paths) -> list[dict]:
     doc = read_supervisor_state(paths)
     assert doc is not None
     return doc["rotations"]
+
+
+def _tombstones(paths: Paths) -> list[dict]:
+    doc = read_supervisor_state(paths)
+    assert doc is not None
+    return doc["tombstones"]
 
 
 def test_interrupted_rotation_whose_add_is_rejected_stays_open_until_the_bound(
@@ -2575,7 +2583,8 @@ def test_rotation_record_names_the_candidate_before_the_add_is_sent(paths: Paths
     assert new is not None
     (record,) = _rotations(paths)
     assert seen == [[record]]
-    assert set(record) == {"repository", "store_slug", "old_slug", "masked_url", "started"}
+    assert set(record) == {"repository", "store_slug", "old_slug", "masked_url", "started", "last_attempt"}
+    assert record["last_attempt"] == record["started"]  # the add of the request is the first attempt
     assert (record["repository"], record["store_slug"], record["old_slug"]) == (
         SPEC_A.slug, _slug_of(new), _slug_of(old))
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", record["started"])
@@ -2617,6 +2626,7 @@ def test_rejected_retry_of_an_unconfirmed_rotation_does_not_roll_back(paths: Pat
 
     client.add_repository = rejected  # type: ignore[method-assign]
     registrar = _timed(paths, options, client, wall)
+    wall.now += ADD_TIMEOUT  # the first add can no longer be in flight on the client side
     registrar.register_pass(_ok_status(SPEC_A))
     assert len(retried) == 1
     assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
@@ -2632,28 +2642,75 @@ def test_rejected_retry_of_an_unconfirmed_rotation_does_not_roll_back(paths: Pat
     assert (entry["in_store"], entry["error"], entry["store_slug"]) == (True, None, _slug_of(new))
 
 
-def test_unconfirmed_rotation_is_rolled_back_only_after_the_bound_and_a_list_without_it(
+def _timing_out(client: StubClient, wall: Wall) -> list[float]:
+    """Every further add of the stub gets no answer; returns the list of the wall times they were sent at."""
+    sent: list[float] = []
+
+    def add(url: str) -> CallResult:
+        sent.append(wall.now)
+        return CallResult(False, 0, message="timeout")
+
+    client.add_repository = add  # type: ignore[method-assign]
+    return sent
+
+
+def test_retry_just_before_the_deadline_moves_the_deadline_and_its_late_commit_completes_the_rotation(
+    paths: Paths,
+) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    client.listing = _listing(old)
+    sent = _timing_out(client, wall)
+    registrar = _timed(paths, options, client, wall)
+
+    wall.now += BOUND - 1
+    registrar.register_pass(_ok_status(SPEC_A))  # a retry one second before the deadline of the first add
+    assert len(sent) == 1
+    (record,) = _rotations(paths)
+    assert record["last_attempt"] > record["started"]
+
+    wall.now += 2  # past the deadline of the first add; the retry may still be running
+    registrar.register_pass(_ok_status(SPEC_A))  # a fresh list without the candidate
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1 and len(_rotations(paths)) == 1
+    assert _link(paths, old).is_symlink() and _link(paths, new).is_symlink()
+    assert len(sent) == 1  # no further add: the last one may be in flight, and the retry window is over
+
+    client.listing = _listing(old, new)  # the retry commits late
+    registrar.register_pass(_ok_status(SPEC_A))  # the next successful list
+    assert _retired_entries(paths) == [] and not os.path.lexists(_link(paths, old)) and _local(paths, SPEC_A) == new
+    doc = _doc(paths, options)
+    entry = _entry(doc, SPEC_A)
+    assert (entry["in_store"], entry["store_slug"], entry["error"]) == (True, _slug_of(new), None)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["reason"], leftover["revoked"]) == (_slug_of(old), "interrupted", True)
+    assert doc["rotations"] == [] and doc["tombstones"] == []
+
+
+def test_candidate_that_commits_after_the_rollback_becomes_a_leftover_that_remove_targets(
     paths: Paths, caplog: pytest.LogCaptureFixture
 ) -> None:
     wall = Wall()
     client, options, old, new = _unconfirmed(paths, wall)
     listed = _listing(old)
     client.listing = listed
-    client.add_repository = lambda url: CallResult(False, 0, message="timeout")  # type: ignore[method-assign]
+    sent = _timing_out(client, wall)
     registrar = _timed(paths, options, client, wall)
 
     wall.now += BOUND - 1
-    registrar.register_pass(_ok_status(SPEC_A))
-    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1  # one second early: still open
+    registrar.register_pass(_ok_status(SPEC_A))  # the last add: one second before the retry window closes
+    wall.now += BOUND - 1
+    registrar.register_pass(_ok_status(SPEC_A))  # one second before the deadline of that add
+    assert len(sent) == 1 and _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
 
     wall.now += 1
     client.listing = CallResult(False, 0, message="unreachable")
     registrar.register_pass(_ok_status(SPEC_A))
-    assert _local(paths, SPEC_A) == new and len(_rotations(paths)) == 1  # past the bound, but no fresh list
+    assert _local(paths, SPEC_A) == new and len(_rotations(paths)) == 1  # past the deadline, but no fresh list
 
     client.listing = listed
     caplog.set_level(logging.INFO)
-    registrar.register_pass(_ok_status(SPEC_A))
+    registrar.register_pass(_ok_status(SPEC_A))  # past the deadline and a fresh list without the candidate
+    assert len(sent) == 1
     assert _local(paths, SPEC_A) == old and _retired_entries(paths) == [] and _rotations(paths) == []
     assert _link_names(paths) == [old["hash"]]
     doc = _doc(paths, options)
@@ -2661,6 +2718,27 @@ def test_unconfirmed_rotation_is_rolled_back_only_after_the_bound_and_a_list_wit
     assert (entry["registration"], entry["store_slug"]) == ("registered", _slug_of(old)) and doc["leftovers"] == []
     line = f"store: interrupted rotation of {SPEC_A.slug} rolled back; old registration kept"
     assert line in _messages(caplog, logging.WARNING)
+    (tombstone,) = doc["tombstones"]
+    assert set(tombstone) == {"repository", "store_slug", "masked_url", "rolled_back"}
+    assert (tombstone["repository"], tombstone["store_slug"]) == (SPEC_A.slug, _slug_of(new))
+    assert "…" in tombstone["masked_url"] and not HEX32_RE.search(paths.supervisor_state_file.read_text())
+
+    client.listing = _listing(old, new)  # the add commits after the rollback
+    registrar.register_pass(_ok_status(SPEC_A))  # the next successful list
+    doc = _doc(paths, options)
+    (leftover,) = doc["leftovers"]
+    assert (leftover["store_slug"], leftover["user"], leftover["reason"], leftover["revoked"]) == (
+        _slug_of(new), None, "interrupted", True)
+    assert doc["tombstones"] == [] and _entry(doc, SPEC_A)["registration"] == "leftover"
+    assert f"store: {SPEC_A.slug} leftover {_slug_of(new)} (interrupted)" in _messages(caplog, logging.WARNING)
+
+    client.calls.clear()
+    _request(paths)  # register_local is on: the request retries leftovers only
+    registrar.run_due()
+    assert _outcome(paths) == ("done", "") and client.calls == ["GET", f"DELETE {_slug_of(new)}"]
+    doc = _doc(paths, options)
+    assert doc["leftovers"] == [] and _entry(doc, SPEC_A)["registration"] == "registered"
+    assert _local(paths, SPEC_A) == old and _link(paths, old).is_symlink()
 
 
 def test_candidate_that_lands_after_its_serving_stopped_is_recorded_as_a_leftover(
@@ -2724,7 +2802,7 @@ def test_carried_rotation_records_are_type_checked(paths: Paths) -> None:
     writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
     first, second = writer.rotations()
     assert first == {"repository": SPEC_A.slug, "store_slug": "11223344", "old_slug": "0a1b2c3d", "masked_url": "",
-                     "started": "2026-11-18T12:00:00Z"}
+                     "started": "2026-11-18T12:00:00Z", "last_attempt": None}
     assert (second["store_slug"], second["old_slug"]) == ("55667788", None)
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", second["started"])
     assert secret not in paths.supervisor_state_file.read_text()
@@ -2841,3 +2919,94 @@ def test_restart_keeps_a_row_for_an_unconfigured_repository_named_only_by_a_left
     assert (rows["example-org/gone"]["configured"], rows["example-org/gone"]["registration"]) == (False, "leftover")
     assert rows["example-org/late"]["configured"] is False
     _doc(paths, options)  # D-29 shape
+
+
+# F1, round 2: the deadline follows the latest add, no add is repeated while one may be in flight, and a rolled-back
+# candidate keeps a tombstone
+
+
+def test_no_add_is_repeated_while_the_last_one_may_still_be_in_flight(paths: Paths) -> None:
+    wall = Wall()
+    client, options, old, new = _unconfirmed(paths, wall)
+    client.listing = _listing(old)
+    sent = _timing_out(client, wall)
+    registrar = _timed(paths, options, client, wall)
+    registrar.register_pass(_ok_status(SPEC_A))
+    wall.now += ADD_TIMEOUT - 1
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert sent == []  # inside the client timeout of the request's own add
+    wall.now += 1
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(sent) == 1
+    wall.now += ADD_TIMEOUT - 1
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(sent) == 1  # inside the client timeout of the repeated add
+    assert _local(paths, SPEC_A) == new and len(_retired_entries(paths)) == 1
+
+
+def _rolled_back(paths: Paths, wall: Wall) -> tuple[StubClient, Options, dict, dict, Registrar]:
+    """An unconfirmed rotation that was rolled back at its deadline: the candidate has a tombstone."""
+    client, options, old, new = _unconfirmed(paths, wall)
+    client.listing = _listing(old)
+    registrar = _timed(paths, options, client, wall)
+    wall.now += BOUND
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert _local(paths, SPEC_A) == old and len(_tombstones(paths)) == 1
+    return client, options, old, new, registrar
+
+
+def test_tombstone_is_dropped_after_seven_days_of_lists_without_the_candidate(paths: Paths) -> None:
+    wall = Wall()
+    client, options, old, new, registrar = _rolled_back(paths, wall)
+    listed = client.listing
+    assert registrar.state.rotations(SPEC_A.slug) == []  # a tombstone does not keep the rotation open
+    wall.now += WEEK - 1
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(_tombstones(paths)) == 1
+    wall.now += 1
+    client.listing = CallResult(False, 0, message="unreachable")
+    registrar.register_pass(_ok_status(SPEC_A))
+    assert len(_tombstones(paths)) == 1  # seven days, but no list that shows the slug absent
+    client.listing = listed
+    registrar.register_pass(_ok_status(SPEC_A))
+    doc = _doc(paths, options)
+    assert doc["tombstones"] == [] and doc["leftovers"] == []
+
+
+def test_tombstone_survives_a_restart_and_does_not_block_a_new_rotation(paths: Paths) -> None:
+    wall = Wall()
+    client, options, old, new, _ = _rolled_back(paths, wall)
+    restarted = _timed(paths, options, client, wall)
+    (tombstone,) = _tombstones(paths)
+    assert tombstone["store_slug"] == _slug_of(new)
+    client.add_repository = lambda url: CallResult(True, 200, {})  # type: ignore[method-assign]
+    _request(paths, action="rotate")
+    restarted.run_due()
+    assert _outcome(paths)[0] in ("done", "refused") and _outcome(paths)[1] != "rotation_pending"
+    assert len(_tombstones(paths)) == 1
+
+
+def test_carried_tombstones_are_type_checked(paths: Paths) -> None:
+    secret = secrets.token_hex(16)
+    seeded = {
+        "schema": 1,
+        "repositories": [{"repository": SPEC_A.slug, "in_store": True, "store_slug": "0a1b2c3d"}],
+        "tombstones": [
+            {"repository": SPEC_A.slug, "store_slug": "11223344", "masked_url": f"http://x/{secret}",
+             "rolled_back": "2026-11-18T12:00:00Z", "extra": secret},
+            {"repository": SPEC_A.slug, "store_slug": "55667788", "rolled_back": secret},
+            {"repository": SPEC_A.slug, "store_slug": "not-a-slug"},
+            {"repository": 7, "store_slug": "99aabbcc"},
+        ],
+    }
+    paths.supervisor_state_file.write_text(json.dumps(seeded))
+    writer = SupervisorStateWriter(paths, hostname=HOST, register_local=True, specs=(SPEC_A,))
+    first, second = writer.tombstones()
+    assert first == {"repository": SPEC_A.slug, "store_slug": "11223344", "masked_url": "",
+                     "rolled_back": "2026-11-18T12:00:00Z"}
+    assert second["store_slug"] == "55667788"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", second["rolled_back"])
+    assert secret not in paths.supervisor_state_file.read_text()
+    assert writer.drop_tombstone("11223344") is True and writer.drop_tombstone("11223344") is False
+    with pytest.raises(ValueError):
+        writer.add_tombstone(repository=SPEC_A.slug, store_slug="nope", masked_url="", rolled_back="x")

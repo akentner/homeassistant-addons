@@ -23,8 +23,9 @@ with no upstream project, so every entry is add-on specific.
   reason `error`, so the registration of that repository shows `leftover`
 - Open rotations: a rotation whose add gets no answer from the Supervisor answers `error: add_unconfirmed` and stays
   open. Both URLs keep serving until the store list settles it, and it is rolled back no earlier than two sync intervals
-  after its start. A second `mrp local rotate` meanwhile answers `error: rotation_pending`. Open rotations are listed in
-  `rotations[]` of `/data/supervisor.json`
+  after the latest add. A candidate that was given up is watched for seven more days (`tombstones[]`) and reported as a
+  leftover when it appears in the store after all. A second `mrp local rotate` meanwhile answers
+  `error: rotation_pending`. Open rotations are listed in `rotations[]` of `/data/supervisor.json`
 - `/data/supervisor.json` contract for the management page of a later version, with the registration status values
   `registered`, `missing`, `leftover` and `error`
 - `/data/supervisor.json` never holds Supervisor error text: `supervisor.last_error` is a fixed code (`timeout`,
