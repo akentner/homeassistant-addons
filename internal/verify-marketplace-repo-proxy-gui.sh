@@ -323,7 +323,12 @@ no_store || fail "api/overview lacks Cache-Control: no-store"
 # status.json stores the 12-character short SHA of the served commit (Phase 1 contract)
 [ "$(jget "${GUI_BODY}" 'd["repositories"][0]["head"]')" = "${FIXTURE_HEAD:0:12}" ] || fail "api/overview: head differs"
 [ "$(jget "${GUI_BODY}" '"demo" in d["repositories"][0]["addons"]')" = "true" ] || fail "api/overview: demo missing"
-[ "$(jget "${GUI_BODY}" 'd["repositories"][0]["registration"]')" = "null" ] || fail "api/overview: registration set"
+# Phase 2 writes /data/supervisor.json at its start (register_local is on, no Supervisor answers here), so the row carries
+# one of the four registration values; the overview never carries a rotation without one in rotations[]
+[ "$(jget "${GUI_BODY}" 'd["repositories"][0]["registration"]["state"] in ("registered", "missing", "leftover", "error")')" = "true" ] \
+    || fail "api/overview: registration state is not one of the four values"
+[ "$(jget "${GUI_BODY}" '"rotation" in d["repositories"][0]["registration"]')" = "false" ] \
+    || fail "api/overview: registration carries a rotation although none is open"
 ok "api/overview: ${REPO} ok, head ${FIXTURE_HEAD:0:12}, add-on demo, no-store"
 if grep -qF -- "${PAT}" <<<"${GUI_BODY}"; then fail "PAT in api/overview"; fi
 ok "api/overview holds no PAT"
