@@ -1,3 +1,7 @@
+## Add-on changes
+
+- Use the `app_config` map type (replaces `addon_config`); requires Supervisor >= 2026.07.1
+
 ## Verify this release
 
 ```bash
