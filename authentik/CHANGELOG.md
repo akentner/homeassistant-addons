@@ -1,3 +1,5 @@
+- Use the `app_config` map type; requires Supervisor >= 2026.07.1
+
 See https://docs.goauthentik.io/releases/2026.8#fixed-in-202687
 
 ## What's Changed
