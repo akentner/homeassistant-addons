@@ -283,6 +283,7 @@ keeps nested shells from attaching again.
 | `shellcheck`   | Shell script linter    |
 | `make`         | Build tool             |
 | `herdr`        | Terminal workspaces    |
+| `hc`           | herdr-core CLI         |
 | `curl`, `wget` | HTTP utilities         |
 | `mycli`        | MariaDB/MySQL client   |
 | `sqlite3`      | SQLite CLI for HA      |
@@ -382,6 +383,9 @@ visible in all others and keeps running after you disconnect.
 - Remote machine profiles added with `herdr machine add` are saved in `/data/.local/state/herdr/client/endpoints.json`
   and survive container replacement. If a previous container was already replaced and its machine list is gone, add the
   machines again.
+- The `hc` configuration (`~/.config/herdr-core`: `config.toml` and `templates/`) is a symlink to
+  `/data/.config/herdr-core` (mode 700) and persists. hc ignores `XDG_CONFIG_HOME`, so the path is fixed to `$HOME`. Its
+  runtime state (sockets, terminals) is not persisted: programs do not survive a restart.
 - Restarting the add-on ends all programs running in the panes; herdr restores the saved layout (workspaces, tabs, panes
   and their directories) with fresh shells. Running processes and agent conversations are not carried over.
 
@@ -508,6 +512,10 @@ rebasing the branch despite the bot commit (the workflow then runs again). For a
 `herdr update` replaces the binary only for the running container; the next start of a fresh container is back at the
 bundled version. The bundled version is pinned in the image (`HERDR_VERSION` and the checksums in the `Dockerfile`,
 mirrored in `build.yaml`); change the pin and rebuild to update it permanently.
+
+`hc` (herdr-core, `herdr-core` with an `hc` symlink in `/usr/local/bin`) is pinned the same way (`HC_VERSION`,
+`HC_SHA256_*`). The pin is not auto-updated: take the new version and SHA256 from
+<https://releases.herdr.dev/core/latest.json>.
 
 ## herdr plugins
 
