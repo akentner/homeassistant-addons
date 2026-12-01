@@ -22,10 +22,13 @@ VALID_STARTUP = {"application", "initialize", "system", "once", "services"}
 VALID_BOOT = {"auto", "manual", "manual_only"}
 VALID_MAP_TYPES = {
     "addon_config",
+    "all_app_configs",
     "app_config",
     "backup",
     "config",
     "data",
+    "homeassistant_config",
+    "local_apps",
     "media",
     "share",
     "ssl",
