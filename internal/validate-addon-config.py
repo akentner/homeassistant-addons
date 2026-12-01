@@ -24,7 +24,6 @@ VALID_MAP_TYPES = {
     "all_app_configs",
     "app_config",
     "backup",
-    "config",
     "data",
     "homeassistant_config",
     "local_apps",
