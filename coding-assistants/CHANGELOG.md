@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-8] - 2026-12-02
+
+### Changed
+
+- hc 0.1.22 → 0.1.23 (SHA256 pin refreshed).
+
 ## [1.3.3-7] - 2026-11-28
 
 ### Changed

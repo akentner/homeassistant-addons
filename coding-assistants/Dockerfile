@@ -122,9 +122,9 @@ RUN ARCH=$(uname -m) \
 # datasource `herdr-core`) and bumps HC_VERSION in build.yaml; on the Renovate PR refresh-pins.yml runs
 # internal/update-hc-pins.sh, which copies the version here and takes both digests from the version's manifest.json
 # (url + sha256 per platform). For a bump outside Renovate run that script by hand.
-ARG HC_VERSION=0.1.22
-ARG HC_SHA256_X86_64=3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
-ARG HC_SHA256_AARCH64=98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf
+ARG HC_VERSION=0.1.23
+ARG HC_SHA256_X86_64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+ARG HC_SHA256_AARCH64=7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
 RUN ARCH=$(uname -m) \
     && case "${ARCH}" in \
         x86_64) HC_SHA256="${HC_SHA256_X86_64}" ;; \
