@@ -15,6 +15,10 @@ args:
   HERDR_VERSION: "0.9.5"
   HERDR_SHA256_X86_64: "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d"
   HERDR_SHA256_AARCH64: "17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c"
+  # hc has no GitHub releases: Renovate reads the newest version from https://releases.herdr.dev/core/latest.json (custom
+  # datasource herdr-core in .github/renovate.json); internal/update-hc-pins.sh refreshes the digests from the version's
+  # manifest.json on Renovate PRs.
+  # renovate: datasource=custom.herdr-core depName=herdr-core
   HC_VERSION: "0.1.22"
   HC_SHA256_X86_64: "3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df"
   HC_SHA256_AARCH64: "98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf"

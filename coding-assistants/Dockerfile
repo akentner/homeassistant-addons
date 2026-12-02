@@ -118,8 +118,10 @@ RUN ARCH=$(uname -m) \
 
 # hc (herdr-core) — the core/CLI behind herdr terminals (static-pie release binary, no libc dependency). Pinned like
 # herdr, mirrored 1:1 in build.yaml. Not installed via the upstream curl|sh installer. `hc` is a symlink to `herdr-core`.
-# New version and SHA256 come from https://releases.herdr.dev/core/latest.json (url + sha256 per platform). hc has no
-# GitHub releases, so the pin is not auto-updated: bump HC_VERSION and both digests here and in build.yaml by hand.
+# hc has no GitHub releases: Renovate reads the newest version from https://releases.herdr.dev/core/latest.json (custom
+# datasource `herdr-core`) and bumps HC_VERSION in build.yaml; on the Renovate PR refresh-pins.yml runs
+# internal/update-hc-pins.sh, which copies the version here and takes both digests from the version's manifest.json
+# (url + sha256 per platform). For a bump outside Renovate run that script by hand.
 ARG HC_VERSION=0.1.22
 ARG HC_SHA256_X86_64=3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
 ARG HC_SHA256_AARCH64=98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf

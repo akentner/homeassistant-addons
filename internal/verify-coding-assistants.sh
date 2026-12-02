@@ -883,9 +883,9 @@ scenario_mcp_integrations() {
 # =============================================================================
 # Scenario drift (static: no container, no image)
 # =============================================================================
-# CI forwards only the standard build args, so the herdr and codex pins live as Dockerfile ARG defaults and are mirrored in
-# build.yaml `args:`. Every build.yaml arg except VERSION must equal the Dockerfile default, and every Dockerfile
-# `ARG HERDR_*=` / `ARG CODEX_*=` default must exist in build.yaml.
+# CI forwards only the standard build args, so the herdr, hc and codex pins live as Dockerfile ARG defaults and are
+# mirrored in build.yaml `args:`. Every build.yaml arg except VERSION must equal the Dockerfile default, and every Dockerfile
+# `ARG HERDR_*=` / `ARG HC_*=` / `ARG CODEX_*=` default must exist in build.yaml.
 
 # build_yaml_args FILE -- the `args:` block as KEY<TAB>VALUE lines (quotes stripped)
 build_yaml_args() {
@@ -937,8 +937,8 @@ scenario_drift() {
     fi
     local key
     for key in HERDR_VERSION HERDR_SHA256_X86_64 HERDR_SHA256_AARCH64 HERDR_SUBAGENT_WATCH_REF HERDR_WEB_SERVICE_REF \
-        HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
-        HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
+        HERDR_CLAUDE_LIMITS_REF HC_VERSION HC_SHA256_X86_64 HC_SHA256_AARCH64 CODEX_VERSION CODEX_SHA256_X86_64 \
+        CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
         TEALDEER_VERSION LAZYGIT_VERSION; do
         assert_eq "build.yaml carries the pin ${key}" \
             "$(build_yaml_args "${by}" | grep -c "^${key}"$'\t')" "1"

@@ -5,6 +5,15 @@
   "commitMessageExtra": "to {{newVersion}}",
   "commitMessagePrefix": "chore:",
   "commitMessageTopic": "{{depName}}",
+  "customDatasources": {
+    "herdr-core": {
+      "defaultRegistryUrlTemplate": "https://releases.herdr.dev/core/latest.json",
+      "format": "json",
+      "transformTemplates": [
+        "{ \"releases\": [ { \"version\": version } ] }"
+      ]
+    }
+  },
   "customManagers": [
     {
       "autoReplaceStringTemplate": "version: \"{{newValue}}-0\"",
@@ -157,6 +166,17 @@
       "groupName": "coding-assistants opencode",
       "matchDepNames": [
         "anomalyco/opencode"
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ]
+    },
+    {
+      "additionalBranchPrefix": "coding-assistants-",
+      "description": "hc (herdr-core) bump: no GitHub releases, version from the custom datasource herdr-core (latest.json only lists the newest release). .github/workflows/refresh-pins.yml refreshes the SHA256 digests (internal/update-hc-pins.sh) and the add-on subpatch on this branch",
+      "groupName": "coding-assistants hc",
+      "matchDepNames": [
+        "herdr-core"
       ],
       "matchManagers": [
         "custom.regex"
