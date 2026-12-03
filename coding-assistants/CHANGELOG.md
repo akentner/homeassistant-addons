@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-9] - 2026-12-03
+
+### Changed
+
+- codex 0.172.0 → 0.173.0 (SHA256 pin refreshed).
+
 ## [1.3.3-8] - 2026-12-02
 
 ### Changed
