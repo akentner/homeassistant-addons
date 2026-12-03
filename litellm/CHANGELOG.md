@@ -4,6 +4,30 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.112.1
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.112.1
+
+2 PRs. 1 fixed. No action needed to upgrade
+
+### Changes
+
+- **MCP:** Fixed MCP OAuth users getting stuck after concurrent token refreshes, provider outages or a dead refresh
+  grant (#55730)
+
+---
+
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.112.0...v1.112.1)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.112.0
 ```
 
