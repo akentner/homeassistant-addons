@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-10] - 2026-12-03
+
+### Changed
+
+- opencode 2.4.1 → 2.4.4 (SHA256 pin refreshed).
+
 ## [1.3.3-9] - 2026-12-03
 
 ### Changed
