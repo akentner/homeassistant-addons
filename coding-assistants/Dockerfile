@@ -305,7 +305,7 @@ RUN npm install -g @github/copilot fx mcp-server-mysql
 # in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag rust-v<version>.
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
-ARG CODEX_VERSION=0.172.0
+ARG CODEX_VERSION=0.173.0
 ARG CODEX_SHA256_X86_64=63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991
 ARG CODEX_SHA256_AARCH64=faf17b8071927f33346a805dc8cb45de4e08c0d75cf0e5e68cecddca28b8861e
 RUN ARCH=$(uname -m) \
