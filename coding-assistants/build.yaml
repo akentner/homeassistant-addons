@@ -43,7 +43,7 @@ args:
   EZA_VERSION: "0.23.5"
   EZA_SHA256_X86_64: "35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4"
   # renovate: datasource=github-releases depName=dandavison/delta
-  DELTA_VERSION: "0.22.0"
+  DELTA_VERSION: "0.23.0"
   DELTA_SHA256_X86_64: "10d20fd7b7e0350e7996ff191a68bfd52093a2361c72b08f6fa10b31dd6782ce"
   # renovate: datasource=github-releases depName=Wilfred/difftastic
   DIFFTASTIC_VERSION: "0.72.0"
@@ -58,5 +58,5 @@ args:
   TEALDEER_VERSION: "1.9.1"
   TEALDEER_SHA256_X86_64: "5a9c3f0691b9cf375ee5c99de802885f3d50498cf686a539e2ddda028eb6b4f6"
   # renovate: datasource=github-releases depName=jesseduffield/lazygit extractVersion=^v(?<version>.+)$
-  LAZYGIT_VERSION: "0.66.3"
+  LAZYGIT_VERSION: "0.67.0"
   LAZYGIT_SHA256_X86_64: "0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b"
