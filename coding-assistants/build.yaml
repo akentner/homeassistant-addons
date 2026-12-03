@@ -19,9 +19,9 @@ args:
   # datasource herdr-core in .github/renovate.json); internal/update-hc-pins.sh refreshes the digests from the version's
   # manifest.json on Renovate PRs.
   # renovate: datasource=custom.herdr-core depName=herdr-core
-  HC_VERSION: "0.1.22"
-  HC_SHA256_X86_64: "3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df"
-  HC_SHA256_AARCH64: "98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf"
+  HC_VERSION: "0.1.23"
+  HC_SHA256_X86_64: "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d"
+  HC_SHA256_AARCH64: "7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d"
   HERDR_SUBAGENT_WATCH_REF: "c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8"
   HERDR_WEB_SERVICE_REF: "e9082b3fb969064e89153a8c6b2170366982f7f9"
   HERDR_CLAUDE_LIMITS_REF: "9c0c9a1931ac91f9d865031e2dc58d66a7d1b594"
