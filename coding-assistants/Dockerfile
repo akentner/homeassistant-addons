@@ -176,8 +176,8 @@ RUN mkdir -p /tmp/eza \
     && rm -rf /tmp/eza
 
 # delta — git diff pager with syntax highlighting (glibc build)
-ARG DELTA_VERSION=0.22.0
-ARG DELTA_SHA256_X86_64=10d20fd7b7e0350e7996ff191a68bfd52093a2361c72b08f6fa10b31dd6782ce
+ARG DELTA_VERSION=0.23.0
+ARG DELTA_SHA256_X86_64=eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26
 RUN mkdir -p /tmp/delta \
     && curl -fsSL \
         "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
@@ -231,8 +231,8 @@ RUN curl -fsSL \
     && chmod +x /usr/local/bin/tldr
 
 # lazygit — Go binary, statically compiled, works everywhere
-ARG LAZYGIT_VERSION=0.66.3
-ARG LAZYGIT_SHA256_X86_64=0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b
+ARG LAZYGIT_VERSION=0.67.0
+ARG LAZYGIT_SHA256_X86_64=0347b058ceccd067f412e6db1a40217a4161fca53663183ffe34d0ac429a3f87
 RUN curl -fsSL \
         "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_x86_64.tar.gz" \
         -o /tmp/lazygit.tar.gz \
