@@ -7,6 +7,13 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-11] - 2026-12-03
+
+### Changed
+
+- delta 0.22.0 → 0.23.0 (SHA256 pin refreshed).
+- lazygit 0.66.3 → 0.67.0 (SHA256 pin refreshed).
+
 ## [1.3.3-10] - 2026-12-03
 
 ### Changed
