@@ -11,8 +11,6 @@
 #   --keep               keep containers, image and scratch dir for debugging
 #   SCENARIO             one or more scenario names, a group prefix (e.g. `claude` = every claude-* scenario) or
 #                        `all` (default)
-#   CA_VERIFY_SERIAL=1   environment knob: keep a single scenario container alive at a time (needed together with
-#                        CA_VERIFY_DOCKER_ARGS="--network host", where all containers share the host ports)
 #   CA_VERIFY_IMAGE=TAG  environment knob: reuse an existing image and skip the build (development loop only)
 #   CA_VERIFY_DOCKER_ARGS  environment knob: extra `docker run` options for every container (development only)
 #
@@ -33,8 +31,10 @@
 #                    environment, watchdog restart after kill -9), two concurrent clients share ONE session, a missing
 #                    core degrades to a plain fish shell
 #   hc-attach        SSH login hooks (bash + fish) and the ttyd command go through coding-assistants-attach, the
-#                    escape variables keep scripted/nested shells out, a real sshd round trip lands in hc-tui, no
-#                    hc config.toml is written, the previous multiplexer is gone from image and code
+#                    escape variables keep scripted/nested shells out, a real sshd round trip lands in hc-tui (also
+#                    two concurrent logins), ssh with a command is not captured, terminals and the core survive a
+#                    client disconnect, no hc config.toml is written, the previous multiplexer is gone from image
+#                    and code
 #   surface          versions.json carries claude, hc and hc-tui, MOTD shows them, info.html has the version rows,
 #                    backup_exclude lists the hc runtime files, no previous-multiplexer text in TOOLS.md/info.html
 #   docs             (static, no Docker) DOCS.md carries the headings, commands and paths of the add-on, the removed
@@ -57,6 +57,9 @@ IMAGE_NAME="${CA_VERIFY_IMAGE:-coding-assistants-verify:${STAMP}}"
 REUSE_IMAGE=0
 [[ -n "${CA_VERIFY_IMAGE:-}" ]] && REUSE_IMAGE=1
 KEEP=0
+# Private network: the stub Supervisor runs as a sidecar container on it, so no container needs a host port, the host
+# gateway (blocked by many host firewalls) or `--network host` (shares the host's ports, e.g. with its own sshd).
+NET_NAME="ca-verify-${STAMP}"
 # CA_VERIFY_DOCKER_ARGS: development knob, extra `docker run` options for every container (word-split), e.g. a
 # `-v mutated-run.sh:/run.sh:ro` mount to prove that a check can fail.
 read -r -a DEV_EXTRA_ARGS <<<"${CA_VERIFY_DOCKER_ARGS:-}"
@@ -76,8 +79,7 @@ fi
 
 FAIL=0
 CONTAINERS=()
-STUB_PIDS=()
-declare -A CA_STUB_PORT=()
+declare -A CA_STUB_UP=()
 declare -A CA_DATA=()
 declare -A CA_OPTS=()
 declare -A CA_EXTRA=()
@@ -89,14 +91,12 @@ SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state m
 STATIC_SCENARIOS=(drift docs)
 
 cleanup() {
-    local pid c
-    for pid in "${STUB_PIDS[@]:-}"; do
-        [[ -n "${pid}" ]] && kill "${pid}" >/dev/null 2>&1
-    done
+    local c
     if [[ "${KEEP}" == "0" ]]; then
         for c in "${CONTAINERS[@]:-}"; do
             [[ -n "${c}" ]] && docker rm -f "${c}" >/dev/null 2>&1
         done
+        [[ "${NET_CREATED:-0}" == "1" ]] && docker network rm "${NET_NAME}" >/dev/null 2>&1
         # Rootful engines leave root-owned files in the scratch dir; remove them through the image if needed.
         rm -rf "${SCRATCH_DIR}" >/dev/null 2>&1
         if [[ -d "${SCRATCH_DIR}" ]]; then
@@ -199,8 +199,7 @@ import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT_FILE = sys.argv[1]
-OPTIONS_FILE = sys.argv[2]
+OPTIONS_FILE = sys.argv[1]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -228,9 +227,7 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_DELETE = _handle
 
 
-server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
-with open(PORT_FILE, "w") as handle:
-    handle.write(str(server.server_address[1]))
+server = ThreadingHTTPServer(("0.0.0.0", 8000), Handler)
 server.serve_forever()
 PYEOF
 
@@ -252,7 +249,7 @@ write_options() {
 start_ca() {
     local name="$1" data="$2" opts="$3"
     shift 3
-    local cname ha_dir port_file i
+    local cname ha_dir
     cname="$(ca_cname "${name}")"
     mkdir -p "${data}"
     if [[ "$(realpath "${opts}")" != "$(realpath -m "${data}/options.json")" ]]; then
@@ -261,16 +258,16 @@ start_ca() {
     ha_dir="$(dirname "${data}")/homeassistant-${name}"
     mkdir -p "${ha_dir}"
 
-    if [[ -z "${CA_STUB_PORT[${name}]:-}" ]]; then
-        port_file="${SCRATCH_DIR}/stub-${name}.port"
-        rm -f "${port_file}"
-        python3 "${STUB_PY}" "${port_file}" "${data}/options.json" >"${SCRATCH_DIR}/stub-${name}.out" 2>&1 &
-        STUB_PIDS+=("$!")
-        for i in $(seq 1 50); do
-            [[ -s "${port_file}" ]] && break
-            sleep 0.2
-        done
-        CA_STUB_PORT[${name}]="$(cat "${port_file}" 2>/dev/null)"
+    if [[ "${NET_CREATED:-0}" != "1" ]]; then
+        docker network create "${NET_NAME}" >/dev/null
+        NET_CREATED=1
+    fi
+    # One stub per container name (it re-reads the options file from the mounted data dir on every request).
+    if [[ -z "${CA_STUB_UP[${name}]:-}" ]]; then
+        CONTAINERS+=("${cname}-stub")
+        docker run -d --name "${cname}-stub" --network "${NET_NAME}" --entrypoint python3 \
+            -v "${STUB_PY}:/stub.py:ro" -v "${data}:/data:ro" "${IMAGE_NAME}" /stub.py /data/options.json >/dev/null
+        CA_STUB_UP[${name}]=1
     fi
 
     CA_DATA[${name}]="${data}"
@@ -278,13 +275,8 @@ start_ca() {
     CA_EXTRA[${name}]="$(printf '%s\n' "$@")"
 
     CONTAINERS+=("${cname}")
-    if [[ "${CA_VERIFY_SERIAL:-0}" == "1" ]]; then
-        # Host-network runs (CA_VERIFY_DOCKER_ARGS="--network host") share ports: only one container may be alive.
-        docker ps -q --filter "name=ca-verify-${STAMP}-" | xargs -r docker rm -f >/dev/null 2>&1
-    fi
-    docker run -d --name "${cname}" \
-        --add-host=host.docker.internal:host-gateway \
-        -e "SUPERVISOR_API=http://host.docker.internal:${CA_STUB_PORT[${name}]}" \
+    docker run -d --name "${cname}" --network "${NET_NAME}" \
+        -e "SUPERVISOR_API=http://${cname}-stub:8000" \
         -e SUPERVISOR_TOKEN=verify-supervisor-token \
         -v "${data}:/data" \
         -v "${ha_dir}:/homeassistant" \
@@ -1267,7 +1259,9 @@ scenario_hc_attach() {
     out="$(ca_pty_probe "${cname}" 5 1 bash -l)"
     assert_eq "a login shell without SSH_CONNECTION is not captured" "$(probe_field "${out}" comm)" "bash"
 
-    # Real sshd round trip: the profile hook must start an hc-tui client.
+    # Real sshd round trip: the profile hook must start an hc-tui client. The bind-mounted /data belongs to the host
+    # user here, but sshd (StrictModes) only trusts authorized_keys below a root-owned /data, as in Home Assistant.
+    ca_exec hc-attach chown root:root /data
     ca_exec hc-attach sh -c 'rm -f /tmp/verify-ssh-key /tmp/verify-ssh-key.pub \
         && ssh-keygen -q -t ed25519 -N "" -f /tmp/verify-ssh-key \
         && cat /tmp/verify-ssh-key.pub >> /root/.ssh/authorized_keys'
@@ -1285,11 +1279,43 @@ scenario_hc_attach() {
     else
         fail "ssh login did not start an hc-tui client (processes ${baseline} -> ${during}): ${line}"
     fi
-    if [[ "$(probe_field "${line}" bytes)" -gt 0 ]] 2>/dev/null; then
+    if [[ "$(probe_field "${line}" bytes)" -gt 0 && "${line}" != *"Permission denied"* ]] 2>/dev/null; then
         pass "ssh round trip produced output"
     else
         fail "ssh round trip produced no output (${line})"
     fi
+
+    # A command given on the ssh command line runs in a non-login, non-interactive shell: never captured by the
+    # wrapper, with or without a forced tty (scp/sftp/rsync and `ssh host cmd` depend on it).
+    local ssh_opts=(-p 2222 -i /tmp/verify-ssh-key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        -o LogLevel=ERROR)
+    baseline="$(hc_tui_count hc-attach)"
+    # shellcheck disable=SC2016
+    out="$(ca_exec hc-attach ssh "${ssh_opts[@]}" root@127.0.0.1 'echo "flags=$- term=${HC_TERMINAL_ID-unset}"' 2>&1)"
+    assert_match "ssh with a command: plain non-interactive shell, no hc-tui" "${out}" '^flags=[^i]* term=unset$'
+    out="$(ca_pty_probe "${cname}" 4 1 ssh -tt "${ssh_opts[@]}" root@127.0.0.1 'echo ran-without-attach')"
+    assert_match "ssh -tt with a command runs the command, no attach" "$(probe_text "${out}")" 'ran-without-attach'
+    assert_eq "no hc-tui client was started by the non-interactive commands" "$(hc_tui_count hc-attach)" "${baseline}"
+
+    # Terminals survive a client disconnect: the SSH client above was killed (SIGKILL), the core and its terminal
+    # `main` must be untouched, the client process must be gone, and a reconnect must attach again.
+    local core_pid after_pid
+    core_pid="$(hc_core_pid hc-attach)"
+    ca_hc hc-attach send main 'sleep 4242' >/dev/null 2>&1
+    sleep 1
+    assert_eq "no hc-tui client is left after the SSH client died" "$(hc_tui_count hc-attach)" "${baseline}"
+    ca_pty_probe "${cname}" 6 2 ssh -tt "${ssh_opts[@]}" root@127.0.0.1 >"${bg_out}" 2>&1 &
+    probe_pid=$!
+    sleep 4
+    during="$(hc_tui_count hc-attach)"
+    wait "${probe_pid}"
+    assert_eq "two concurrent SSH logins share the session (two hc-tui clients)" "${during}" "$((baseline + 2))"
+    after_pid="$(hc_core_pid hc-attach)"
+    assert_eq "the core survived both disconnects (same pid)" "${after_pid}" "${core_pid}"
+    out="$(ca_hc hc-attach ls --json | jq -r '.terminals[] | select(.name == "main") | .state')"
+    assert_eq "terminal main is still live" "${out}" "live"
+    assert_ok "the program started in main keeps running across disconnects" ca_exec hc-attach pgrep -f 'sleep 4242'
+    ca_hc hc-attach interrupt main >/dev/null 2>&1
 
     # SSH client state (config, known hosts) written by a user survives a container replacement.
     # shellcheck disable=SC2016
