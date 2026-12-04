@@ -22,6 +22,8 @@ This add-on has no upstream — every entry below is hand-written by the maintai
   hc core.
 - Verify scenario `ovis` (Ovis behind nginx under an ingress-like prefix: shell, asset, API, cookies, WebSocket,
   same-origin check, frame policy, hc core environment).
+- The Ovis pin is the fork's branch rebased onto upstream Ovis `main` (`71d486632`, 5 fork commits on top; commit
+  `b8548237`), no longer on top of the v0.5.15 release. The build steps are unchanged.
 
 ### Known gaps
 

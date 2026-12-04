@@ -530,11 +530,12 @@ the herdr web service of earlier versions (`herdr_web_password` is gone, see [`o
   with the _caller's_ environment. `HC_SOCKET` pins the add-on's socket, Ovis does not pass its own `OVIS_*` settings
   (the token) on to hc, and a core Ovis would start has no add-on marker, so the [watchdog](#core-watchdog) replaces it.
 - **Ovis is not upstream's release.** Upstream Ovis cannot run below a path prefix yet (issue devswha/ovis#5316). The
-  image therefore builds a fork, `akentner/ovis` branch `feat/base-path`, pinned by the full commit in `OVIS_REF`
-  (`Dockerfile`, mirrored in `build.yaml`; no tag exists). The client is built relative (`base: "./"`), the server sets
-  `<base href>` and its cookie paths from the `X-Ingress-Path` header that nginx builds from HA's ingress path. The
-  add-on returns to an upstream release once the base path lands there; `OVIS_REF` is not bumped by Renovate. Ovis is
-  built with Bun during the image build (production dependencies only, no build cache or `.git` left in the image).
+  image therefore builds a fork, `akentner/ovis` branch `feat/base-path` (rebased onto upstream `main`, a few commits on
+  top), pinned by the full commit in `OVIS_REF` (`Dockerfile`, mirrored in `build.yaml`; no release tag exists). The
+  client is built relative (`base: "./"`), the server sets `<base href>` and its cookie paths from the `X-Ingress-Path`
+  header that nginx builds from HA's ingress path. The add-on returns to an upstream release once the base path lands
+  there; `OVIS_REF` is not bumped by Renovate. Ovis is built with Bun during the image build (production dependencies
+  only, no build cache or `.git` left in the image).
 - **The proxy contract:** nginx must strip the prefix (`proxy_pass http://127.0.0.1:7317/;`), pass the browser's host
   and protocol (`X-Forwarded-Host`, `X-Forwarded-Proto`, which Ovis' same-origin check needs) and replace Ovis'
   `frame-ancestors 'none'` with `'self'`, otherwise the add-on page could not frame it. The policy in `nginx.conf` is a

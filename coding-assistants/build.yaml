@@ -53,6 +53,7 @@ args:
   # renovate: datasource=github-releases depName=jesseduffield/lazygit extractVersion=^v(?<version>.+)$
   LAZYGIT_VERSION: "0.66.3"
   LAZYGIT_SHA256_X86_64: "0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b"
-  # Ovis (fork akentner/ovis, branch feat/base-path): the full commit, no tag exists. Not bumped by Renovate; return to
-  # an upstream release once the base path lands there (issue devswha/ovis#5316).
-  OVIS_REF: "628a60d8974875fb10bcf2e22891524d48a41653"
+  # Ovis (fork akentner/ovis, branch feat/base-path, rebased onto upstream main 71d486632): the full commit, no release
+  # tag exists. Not bumped by Renovate; return to an upstream release once the base path lands there (issue
+  # devswha/ovis#5316).
+  OVIS_REF: "b8548237e09ab531a5f5c6679c1d0d6a01487cec"
