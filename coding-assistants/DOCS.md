@@ -93,6 +93,15 @@ its API: without this option the add-on generates a password once, stores it in 
 and keeps it across restarts; read it with `cat /data/.opencode-password`. The value is passed to the server process
 only, never exported to the shells, written to the profile files or logged.
 
+### `ovis_token`
+
+Optional password. The token that signs you in to the [Ovis web UI](#web-ui) (Services tab). Ovis is never open: without
+this option the add-on generates a token once, stores it in `/data/.ovis-token` (mode 600) and keeps it across restarts;
+read it with `cat /data/.ovis-token` in the terminal. The value is passed to the Ovis process only, never exported to
+the shells (or to the hc core and its terminals), written to the profile files or logged. An empty option is not "no
+login": nginx reaches Ovis as a local client, and Ovis lets a local client in without a login when no token is set,
+which would open it to every container that can reach port 8099 (see the note under [Web UI](#web-ui)).
+
 ### `zigbee2mqtt`
 
 Dedicated integration for the [zigbee2mqtt MCP server](https://github.com/akentner/mcp2zigbee2mqtt). When enabled, the
@@ -418,8 +427,9 @@ HA's header height (56 CSS px fallback, including its border); safe-area padding
 
 The terminal is a separate embedded application: switching views does not recreate its iframe or restart sessions. The
 terminal keeps the font and theme from the add-on options; changing the outer HA theme does not change the terminal
-palette. OpenCode opens separately on port 4096. The Info view shows versions, services, documentation and terminal
-shortcuts; `info.html` still opens that view.
+palette. The Services tab shows the [Ovis web UI](#web-ui) in a second iframe, opened on first use. OpenCode opens
+separately on port 4096. The Info view shows versions, services, documentation and terminal shortcuts; `info.html` still
+opens that view.
 
 **Old UI still visible after an update:** the HA ingress frame can hold a cached copy of the previous page (releases
 before 1.3.2-1 sent no cache headers). A hard reload of the HA tab does not always reach the frame. Open the add-on URL
@@ -507,16 +517,51 @@ SHA256 of both.
 
 ## Web UI
 
-There is currently **no web UI for your agents** in the add-on: the web terminal (`/terminal/`, hc-tui) and SSH are the
-ways in. The chat-style web client that earlier versions served at `/services/` (herdr-web-service, a herdr plugin, with
-the option `herdr_web_password`) was removed together with herdr and has no replacement yet. The planned successor is
-[Ovis](https://github.com/devswha/ovis), which can show the terminals of hc; it cannot run below the dynamic Home
-Assistant ingress path yet (an upstream issue asks for base-path support), so it will return once that works. Until
-then, the herdr plugins (`herdr-subagent-watch`, `herdr-claude-limits`) are gone as well.
+The **Services** tab shows [Ovis](https://github.com/devswha/ovis), a browser client for hc: the terminals and agents of
+the shared hc core with a chat-style view, in addition to the web terminal (`/terminal/`, hc-tui) and SSH. It replaces
+the herdr web service of earlier versions (`herdr_web_password` is gone, see [`ovis_token`](#ovis_token)).
+
+- **Sign in** with the token from [`ovis_token`](#ovis_token) (or `/data/.ovis-token`). The login asks for it once per
+  browser; it is kept in a session cookie scoped to the ingress path.
+- **How it runs:** Ovis listens on `127.0.0.1:7317` only; nginx serves it at `<ingress>/services/` and strips that
+  prefix. It runs with `OVIS_RUNTIME=herdr-core`, `OVIS_HC_BIN=/usr/local/bin/hc`, state in `/data/.ovis` (persistent,
+  included in backups) and `OVIS_TELEMETRY=0`. It starts after the hc core and is restarted by `run.sh` if it exits.
+- **The hc core stays the add-on's.** Ovis talks to the core through `hc connect`, and hc would start a missing core
+  with the _caller's_ environment. `HC_SOCKET` pins the add-on's socket, Ovis does not pass its own `OVIS_*` settings
+  (the token) on to hc, and a core Ovis would start has no add-on marker, so the [watchdog](#core-watchdog) replaces it.
+- **Ovis is not upstream's release.** Upstream Ovis cannot run below a path prefix yet (issue devswha/ovis#5316). The
+  image therefore builds a fork, `akentner/ovis` branch `feat/base-path`, pinned by the full commit in `OVIS_REF`
+  (`Dockerfile`, mirrored in `build.yaml`; no tag exists). The client is built relative (`base: "./"`), the server sets
+  `<base href>` and its cookie paths from the `X-Ingress-Path` header that nginx builds from HA's ingress path. The
+  add-on returns to an upstream release once the base path lands there; `OVIS_REF` is not bumped by Renovate. Ovis is
+  built with Bun during the image build (production dependencies only, no build cache or `.git` left in the image).
+- **The proxy contract:** nginx must strip the prefix (`proxy_pass http://127.0.0.1:7317/;`), pass the browser's host
+  and protocol (`X-Forwarded-Host`, `X-Forwarded-Proto`, which Ovis' same-origin check needs) and replace Ovis'
+  `frame-ancestors 'none'` with `'self'`, otherwise the add-on page could not frame it. The policy in `nginx.conf` is a
+  copy of Ovis' own directives; the verify scenario `ovis` compares it with the pinned checkout, so re-run it when
+  `OVIS_REF` changes.
+- **Updates and outbound traffic:** Ovis runs without its supervisor, so it does not update itself. Telemetry is off.
+  Ovis' optional account and relay features (pairing a phone through `app.ovis.sh`) are not configured by the add-on.
+
+### Known gaps
+
+Verified with the verify scenario `ovis` (Ovis behind the add-on's nginx under an ingress-like prefix: UI shell, asset,
+API, cookies, WebSocket, same-origin check, hc core environment) and, by the fork's author, in a browser behind a plain
+nginx. **Not verified:**
+
+- **Real Home Assistant ingress.** The Supervisor's header and prefix handling was reproduced (`X-Ingress-Path`,
+  `X-Forwarded-Host`), not run against a real Supervisor. If the Services tab stays empty or asks for the token on every
+  request, check `X-Ingress-Path` first.
+- **HTTPS and `Secure` cookies.** When HA is opened over HTTPS, Ovis should mark its cookies `Secure` from
+  `X-Forwarded-Proto`; this was not tried.
+- **File viewer and media** (images, video, PDFs inside Ovis): one URL helper was fixed in the fork, but not exercised
+  in a browser.
+- **PWA install and push notifications** (service worker scope below the ingress path).
+- Desktop and phone apps and the relay shell are outside this add-on.
 
 The add-on's nginx listens on port 8099, which is not published on the host. Other containers on the Home Assistant
 (`hassio`) network can reach that port directly, **bypassing HA authentication**: `/terminal/` is open to them without a
-login.
+login. `/services/` (Ovis) still asks for its token there.
 
 ## mycli
 

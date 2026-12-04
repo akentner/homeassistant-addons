@@ -12,6 +12,8 @@ Persistent storage is at `/data`.
 - `hc-tui` — terminal UI for hc (spaces, tabs, split panes, mouse support); SSH and the web terminal attach to ONE
   shared session through it. Default prefix `ctrl+b`: `prefix+q` detaches without stopping anything, `prefix+?` shows
   help, `prefix+[` is copy mode
+- Ovis — web UI for the same hc terminals and agents (127.0.0.1:7317, served as the add-on's Services tab; the token is
+  in `/data/.ovis-token` unless the `ovis_token` option sets it)
 - `zoxide` — frecency-based smart `cd`; use `z <partial>` instead of `cd`
 - `yazi` / `ya` — terminal file manager
 - `direnv` — auto-loads `.envrc` per directory
