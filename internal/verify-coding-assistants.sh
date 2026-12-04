@@ -37,23 +37,10 @@
 #                    hc config.toml is written, the previous multiplexer is gone from image and code
 #   surface          versions.json carries claude, hc and hc-tui, MOTD shows them, info.html has the version rows,
 #                    backup_exclude lists the hc runtime files, no previous-multiplexer text in TOOLS.md/info.html
-#   plugins          the approved herdr plugins (23-PLUGIN-REVIEW.md) are registered at their pinned checkouts, a broken
-#                    plugin directory only yields a warning (D-07), no herdr config.toml / Claude settings.json is
-#                    written (D-02, D-04), claude-limits' poller starts without credentials, subagent-watch's launcher
-#                    works (setup --dry-run), the patched web-service answers /api/health through its startup hook,
-#                    serves a relative-URL client and refuses login (503) while no password exists
-#   services         herdr-web-service behind the add-on nginx at /services/ (ingress-style Host/Origin headers): relative
-#                    301, relative assets, exactly one CSP with frame-ancestors 'self', no HSTS, login closed (503)
-#                    without a password, WebSocket refused without a session, Services tab on the landing page,
-#                    /terminal/ unchanged, the plugin bound to loopback only
-#   services-auth    the herdr_web_password option through nginx: wrong password 401, right one 204 with an HttpOnly
-#                    cookie, session/roster/WebSocket gated by that cookie, hash file mode 600 without plaintext,
-#                    password in no log, hash survives a container re-creation; a rejected password is a warning
-#                    that names the unmet rule and never the value; no option keeps the login closed (503)
-#   docs             (static, no Docker) DOCS.md carries the headings, commands and paths of the phase, names only plugin
-#                    directories the Dockerfile creates and the pins of build.yaml, and the add-on documentation (DOCS.md
-#                    without its migration section, README.md, the root README entry, TOOLS.md) no longer names the
-#                    previous multiplexer; the sweep must fail on a fixture that does
+#   docs             (static, no Docker) DOCS.md carries the headings, commands and paths of the add-on, the removed
+#                    herdr plugins and web service are gone from the Dockerfile, build.yaml, config.yaml and nginx.conf,
+#                    and the add-on documentation (DOCS.md without its migration section, README.md, the root README
+#                    entry, TOOLS.md) no longer names the previous multiplexer; the sweep must fail on a fixture that does
 #
 # Container model: every add-on start is a NEW container on the same /data volume (Supervisor semantics), so a
 # "restart" is `docker rm -f` followed by a fresh `docker run` (restart_ca), never `docker restart`. Containers
@@ -97,7 +84,7 @@ declare -A CA_EXTRA=()
 
 # Registered scenarios: NAME -> function scenario_<NAME with - replaced by _>
 SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift hc-core hc-attach surface
-    plugins services services-auth docs)
+    docs)
 # Scenarios that need neither Docker nor the image: when only these are selected the image build is skipped.
 STATIC_SCENARIOS=(drift docs)
 
@@ -936,16 +923,13 @@ scenario_drift() {
         fail "build.yaml and the Dockerfile ARG defaults drifted: ${out}"
     fi
     local key
-    for key in HC_VERSION HC_SHA256_X86_64 HC_TUI_VERSION HC_TUI_SHA256_X86_64 HERDR_SUBAGENT_WATCH_REF \
-        HERDR_WEB_SERVICE_REF HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
+    for key in HC_VERSION HC_SHA256_X86_64 HC_TUI_VERSION HC_TUI_SHA256_X86_64 \
+        CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
         HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
         TEALDEER_VERSION LAZYGIT_VERSION; do
         assert_eq "build.yaml carries the pin ${key}" \
             "$(build_yaml_args "${by}" | grep -c "^${key}"$'\t')" "1"
     done
-    assert_match "plugin pins are full 40-character commit SHAs" \
-        "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /_REF$/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{40} )+$'
-
     assert_match "hc and hc-tui digests are 64-character hex SHA256 values" \
         "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^HC(_TUI)?_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){2}$'
 
@@ -1387,418 +1371,6 @@ scenario_surface() {
 }
 
 # =============================================================================
-# Scenario plugins
-# =============================================================================
-# State directory of a plugin (follows $HOME, not XDG_CONFIG_HOME: inside the container filesystem, not /data)
-CA_PLUGIN_STATE_DIR="/root/.local/state/herdr/plugins"
-
-# plugin_ids NAME -- sorted, comma-joined ids of the plugins registered in the running herdr server
-plugin_ids() {
-    ca_herdr "$1" plugin list --json 2>/dev/null | jq -r '.result.plugins[].plugin_id' | sort | paste -sd, -
-}
-
-# wait_for NAME SECONDS CMD... -- run CMD inside the container once per second until it succeeds
-wait_for() {
-    local name="$1" seconds="$2" i
-    shift 2
-    for i in $(seq 1 "${seconds}"); do
-        if ca_exec "${name}" "$@" >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep 1
-    done
-    return 1
-}
-
-scenario_plugins() {
-    local data opts broken out logs ids actions
-
-    data="${SCRATCH_DIR}/plugins/data"
-    broken="${SCRATCH_DIR}/plugins/zz-broken"
-    mkdir -p "${data}" "${broken}"
-    opts="${data}/options.json"
-    write_options "${opts}"
-    # A syntactically invalid manifest: `herdr plugin link` must fail for it and run.sh must carry on (D-07).
-    printf 'id = "zz.broken"\n[[actions\nthis is = not toml "\n' >"${broken}/herdr-plugin.toml"
-    start_ca plugins "${data}" "${opts}" -v "${broken}:/opt/herdr-plugins/zz-broken:ro"
-    wait_ca plugins || return 0
-
-    # D-02 / D-04 invariants, checked first: the add-on itself writes neither a herdr config nor Claude settings.
-    assert_fail "no herdr config.toml exists after the start" ca_exec plugins test -e /data/.config/herdr/config.toml
-    assert_fail "no Claude settings.json exists after the start" ca_exec plugins test -e /data/.claude/settings.json
-
-    # Registration: exactly the approved set, the broken directory is not part of it.
-    ids="$(plugin_ids plugins)"
-    assert_eq "registered plugins are exactly the approved set" "${ids}" \
-        "imontes.herdr-web-service,martin.claude-limits,subagent.watch"
-    logs="$(ca_logs plugins)"
-    assert_match "the broken plugin directory only logged a link warning" "${logs}" \
-        'WARNING.*herdr plugin link failed for /opt/herdr-plugins/zz-broken'
-
-    # D-07 isolation: nginx answered (wait_ca), herdr and the terminal are healthy despite the broken plugin.
-    out="$(ca_herdr plugins status --json)"
-    json_check "herdr server is running" "${out}" '.server.running == true'
-    assert_ok "the web terminal answers through nginx" \
-        ca_exec plugins curl -fsS -o /dev/null http://127.0.0.1:8099/terminal/
-
-    # subagent-watch: actions are registered, the Node launcher works, the dry-run writes nothing.
-    actions="$(ca_herdr plugins plugin action list 2>/dev/null \
-        | jq -r '.result.actions[] | select(.plugin_id == "subagent.watch") | .action_id' | sort | paste -sd, -)"
-    assert_eq "subagent.watch registers the actions open, remove and setup" "${actions}" "open,remove,setup"
-    assert_ok "subagent-watch setup --dry-run runs through the Node launcher (exit 0)" \
-        ca_exec plugins sh -c 'cd /opt/herdr-plugins/herdr-subagent-watch && sh bin/run.sh scripts/setup.mjs --dry-run'
-    assert_fail "the dry-run did not create a herdr config.toml" ca_exec plugins test -e /data/.config/herdr/config.toml
-    assert_fail "the dry-run did not create a config.toml under the default path either" \
-        ca_exec plugins test -e /root/.config/herdr/config.toml
-    assert_fail "the dry-run did not create a Claude settings.json" ca_exec plugins test -e /data/.claude/settings.json
-
-    # claude-limits: the startup hook started the poller although no credentials exist; everything stays usable.
-    assert_fail "no Claude credentials file exists" ca_exec plugins test -e /data/.claude/.credentials.json
-    if wait_for plugins 20 test -s "${CA_PLUGIN_STATE_DIR}/martin.claude-limits/poller.pid"; then
-        pass "claude-limits startup hook ran (poller.pid exists)"
-    else
-        fail "claude-limits poller.pid did not appear within 20 s"
-    fi
-    assert_match "the claude-limits poller reports the missing credentials and keeps running" \
-        "$(ca_exec plugins cat "${CA_PLUGIN_STATE_DIR}/martin.claude-limits/poller.log" 2>/dev/null)" \
-        'no Claude Code credentials found'
-    assert_ok "the claude-limits poller process is alive" \
-        ca_exec plugins sh -c "kill -0 \$(cat ${CA_PLUGIN_STATE_DIR}/martin.claude-limits/poller.pid)"
-    assert_ok "herdr still answers after the plugin startup hooks" ca_herdr plugins status --json
-    assert_ok "the web terminal still answers" \
-        ca_exec plugins curl -fsS -o /dev/null http://127.0.0.1:8099/terminal/
-    assert_fail "still no herdr config.toml at the end" ca_exec plugins test -e /data/.config/herdr/config.toml
-    assert_fail "still no Claude settings.json at the end" ca_exec plugins test -e /data/.claude/settings.json
-
-    # herdr-web-service (patched and built in the image): the startup hook brought the server up on loopback.
-    if wait_for plugins 30 curl -fsS http://127.0.0.1:7340/api/health; then
-        pass "web-service /api/health answers on 127.0.0.1:7340 (startup hook ran)"
-    else
-        fail "web-service /api/health did not answer within 30 s"
-    fi
-    assert_ok "web-service server.pid exists" \
-        ca_exec plugins test -s "${CA_PLUGIN_STATE_DIR}/imontes.herdr-web-service/server.pid"
-    assert_ok "built client dist/index.html exists" \
-        ca_exec plugins test -f /opt/herdr-plugins/herdr-web-service/dist/index.html
-    assert_fail "the pinned checkout carries no .git directory" \
-        ca_exec plugins test -e /opt/herdr-plugins/herdr-web-service/.git
-    out="$(ca_exec plugins curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:7340/ 2>/dev/null)"
-    assert_eq "web-service index answers 200" "${out}" "200"
-    out="$(ca_exec plugins curl -sS http://127.0.0.1:7340/ 2>/dev/null)"
-    assert_ok "the index HTML references its assets" grep -q 'assets/' <<<"${out}"
-    assert_fail "the index HTML has no root-absolute src= or href= attribute" grep -qE '(src|href)="/' <<<"${out}"
-    out="$(ca_exec plugins curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
-        -H 'Host: 127.0.0.1:7340' -H 'Origin: http://127.0.0.1:7340' \
-        --data '{"password":"verify-not-a-password","remember":false}' http://127.0.0.1:7340/api/auth/login 2>/dev/null)"
-    assert_eq "login answers 503 while no password exists (closed until herdr_web_password is set)" "${out}" "503"
-    yellow "INFO: image size $(docker image inspect --format '{{.Size}}' "${IMAGE_NAME}" 2>/dev/null) bytes (${IMAGE_NAME})"
-}
-
-# =============================================================================
-# Scenario services
-# =============================================================================
-# The ingress-style request headers: HA ingress forwards the browser's Host and Origin, nginx must override both with
-# loopback values (the plugin's allow-list only accepts those).
-CA_INGRESS_HEADERS=(-H 'Origin: http://ha.invalid:8123' -H 'Host: ha.invalid:8123')
-# The upgrade nonce is 16 fixed bytes, base64-encoded at runtime (a literal would trip the secret scanner).
-CA_WS_HEADERS=(--http1.1 --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13'
-    -H "Sec-WebSocket-Key: $(printf 'verify-ws-nonce-' | base64)")
-
-# ca_ingress NAME CURL_ARGS... -- curl inside the container, through the add-on nginx, with ingress-style headers
-ca_ingress() {
-    local name="$1"
-    shift
-    ca_exec "${name}" curl -sS "${CA_INGRESS_HEADERS[@]}" "$@"
-}
-
-# ca_ingress_headers NAME PATH [CURL_ARGS...] -- the response headers (CR stripped) of a request to /PATH, body dropped
-ca_ingress_headers() {
-    local name="$1" path="$2"
-    shift 2
-    ca_ingress "${name}" -o /dev/null -D - "$@" "http://127.0.0.1:8099${path}" | tr -d '\r'
-}
-
-# ca_ingress_status NAME PATH [CURL_ARGS...] -- the HTTP status code of a request to /PATH
-ca_ingress_status() {
-    local name="$1" path="$2"
-    shift 2
-    ca_ingress "${name}" -o /dev/null -w '%{http_code}' "$@" "http://127.0.0.1:8099${path}"
-}
-
-# ca_ws_status NAME PATH [CURL_ARGS...] -- the status code of a WebSocket upgrade request (curl stays attached after a
-# 101 and is ended by --max-time, so the status line is read from the headers, not from -w)
-ca_ws_status() {
-    local name="$1" path="$2"
-    shift 2
-    ca_ingress "${name}" "${CA_WS_HEADERS[@]}" -o /dev/null -D - "$@" "http://127.0.0.1:8099${path}" 2>/dev/null \
-        | tr -d '\r' | awk 'NR == 1 { print $2 }'
-}
-
-# The asset probe runs INSIDE the container (python3 -I): fetch the index, collect every src/href, resolve each against
-# the page URL and fetch it. Prints `index=S refs=N bad=M absolute=K` and one `BAD <url> <status>` line per failure.
-services_asset_probe_py() {
-    cat <<'PYEOF'
-import urllib.error
-import urllib.request
-from html.parser import HTMLParser
-from urllib.parse import urljoin
-
-BASE = "http://127.0.0.1:8099/services/"
-HEADERS = {"Origin": "http://ha.invalid:8123", "Host": "ha.invalid:8123"}
-
-
-def fetch(url):
-    request = urllib.request.Request(url, headers=HEADERS)
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status, response.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as err:
-        return err.code, ""
-
-
-class Refs(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.refs = []
-
-    def handle_starttag(self, tag, attrs):
-        for name, value in attrs:
-            if name in ("src", "href") and value:
-                self.refs.append(value)
-
-
-status, html = fetch(BASE)
-parser = Refs()
-parser.feed(html)
-bad = 0
-absolute = 0
-for ref in parser.refs:
-    if ref.startswith("/"):
-        absolute += 1
-    code, _ = fetch(urljoin(BASE, ref))
-    if code != 200:
-        bad += 1
-        print("BAD", urljoin(BASE, ref), code)
-print("index=%d refs=%d bad=%d absolute=%d" % (status, len(parser.refs), bad, absolute))
-PYEOF
-}
-
-# services_loopback_only NAME -- succeeds when port 7340 listens on 127.0.0.1 and on no wildcard address
-services_loopback_only() {
-    local name="$1" listing
-    if ca_exec "${name}" sh -c 'command -v ss' >/dev/null 2>&1; then
-        listing="$(ca_exec "${name}" ss -ltn)"
-        grep -qE '(^|[[:space:]])127\.0\.0\.1:7340([[:space:]]|$)' <<<"${listing}" || return 1
-        ! grep -qE '(^|[[:space:]])(0\.0\.0\.0|\*|\[::\]):7340([[:space:]]|$)' <<<"${listing}"
-    else
-        yellow "INFO: ss not available, checking /proc/net/tcp instead"
-        listing="$(ca_exec "${name}" sh -c 'cat /proc/net/tcp /proc/net/tcp6')"
-        grep -qE '0100007F:1CAC [0-9A-F]+:0000 0A' <<<"${listing}" || return 1
-        ! grep -qiE '^ *[0-9]+: (0{8}|0{32}):1CAC ' <<<"${listing}"
-    fi
-}
-
-scenario_services() {
-    local data opts out hdr body
-
-    data="${SCRATCH_DIR}/services/data"
-    mkdir -p "${data}"
-    opts="${data}/options.json"
-    write_options "${opts}"
-    start_ca services "${data}" "${opts}"
-    wait_ca services || return 0
-
-    # The plugin's startup hook brings the server up shortly after herdr; wait before the first request through nginx.
-    if wait_for services 30 curl -fsS http://127.0.0.1:7340/api/health; then
-        pass "web-service /api/health answers on 127.0.0.1:7340"
-    else
-        fail "web-service /api/health did not answer within 30 s"
-        return 0
-    fi
-
-    # Relative redirect: an absolute Location would leave the HA ingress prefix.
-    hdr="$(ca_ingress_headers services /services)"
-    assert_match "GET /services returns 301" "$(head -n 1 <<<"${hdr}")" ' 301 '
-    assert_match "the redirect Location is the relative services/" "${hdr}" $'(^|\n)[Ll]ocation: services/(\n|$)'
-
-    # Index and assets: everything resolves relative to /services/ and answers 200 (Host/Origin spoof included).
-    out="$(ca_exec services python3 -I -c "$(services_asset_probe_py)")"
-    assert_match "GET /services/ returns 200, every referenced asset resolves and answers 200" "${out}" \
-        'index=200 refs=[1-9][0-9]* bad=0 absolute=0'
-    [[ "${out}" == *BAD* ]] && yellow "${out}"
-
-    # Headers: exactly one CSP that allows framing by the landing page, no HSTS from the plugin.
-    hdr="$(ca_ingress_headers services /services/)"
-    assert_eq "exactly one Content-Security-Policy header" "$(grep -ci '^content-security-policy:' <<<"${hdr}")" "1"
-    assert_match "the CSP carries frame-ancestors 'self'" "${hdr}" "frame-ancestors 'self'"
-    assert_fail "the CSP has no frame-ancestors 'none'" grep -qi "frame-ancestors 'none'" <<<"${hdr}"
-    assert_fail "no Strict-Transport-Security header on the index" grep -qi '^strict-transport-security:' <<<"${hdr}"
-
-    # Closed login without a password (503), and no Strict-Transport-Security on the login response either.
-    out="$(ca_ingress services -o /dev/null -D - -X POST -H 'content-type: application/json' \
-        --data '{"password":"verify-not-a-password","remember":false}' \
-        http://127.0.0.1:8099/services/api/auth/login | tr -d '\r')"
-    assert_match "login answers 503 while no password exists" "$(head -n 1 <<<"${out}")" ' 503 '
-    assert_fail "no Strict-Transport-Security header on the login response" grep -qi '^strict-transport-security:' \
-        <<<"${out}"
-
-    # An unauthenticated WebSocket upgrade must not get through.
-    out="$(ca_ws_status services /services/ws)"
-    if [[ -n "${out}" && "${out}" != "101" ]]; then
-        pass "unauthenticated WebSocket upgrade to /services/ws is refused (${out})"
-    else
-        fail "unauthenticated WebSocket upgrade to /services/ws was not refused (status '${out}')"
-    fi
-
-    # Landing page and the terminal regression.
-    body="$(ca_exec services curl -fsS http://127.0.0.1:8099/)"
-    assert_match "the landing page loads the shared Admin UI shell" "${body}" 'src="static/app\.mjs"'
-    assert_ok "the shell has a Services view" \
-        grep -qF '{ id: "services", titleKey: "ca.nav.services" }' "${ADDON_DIR}/app/web/static/app.mjs"
-    assert_eq "the shell module is served through nginx" "$(ca_ingress_status services /static/app.mjs)" "200"
-    assert_eq "the shared API client can read versions" "$(ca_ingress_status services /api/versions)" "200"
-    assert_eq "GET /terminal/ still answers 200" "$(ca_ingress_status services /terminal/)" "200"
-
-    # The plugin is reachable only through nginx: loopback bind (the add-on publishes only 2222 and 4096).
-    if services_loopback_only services; then
-        pass "port 7340 is bound to 127.0.0.1 only"
-    else
-        fail "port 7340 is not bound to 127.0.0.1 only"
-    fi
-}
-
-# =============================================================================
-# Scenario services-auth
-# =============================================================================
-# Throwaway fixture password; it satisfies the plugin's rules (6+ characters, symbol, number, uppercase letter).
-CA_WEB_PASSWORD='Verify-Pass1!'
-CA_WEB_CONFIG_DIR="/data/.config/herdr/plugins/config/imontes.herdr-web-service"
-
-# services_login NAME PASSWORD -- login through nginx; prints the response headers (CR stripped)
-services_login() {
-    local body
-    body="$(jq -cn --arg p "$2" '{password: $p, remember: false}')"
-    ca_ingress "$1" -o /dev/null -D - -X POST -H 'content-type: application/json' --data "${body}" \
-        http://127.0.0.1:8099/services/api/auth/login | tr -d '\r'
-}
-
-# services_wait_health NAME -- wait until /services/api/health answers through nginx
-services_wait_health() {
-    wait_for "$1" 30 curl -fsS "${CA_INGRESS_HEADERS[@]}" http://127.0.0.1:8099/services/api/health
-}
-
-# services_first_status HEADERS -- the status code of the first response line
-services_first_status() { head -n 1 <<<"$1" | awk '{ print $2 }'; }
-
-scenario_services_auth() {
-    local data opts hdr cookie logs out
-
-    # --- Container A: a valid password ------------------------------------------------------------------------
-    data="${SCRATCH_DIR}/services-auth/a/data"
-    mkdir -p "${data}"
-    opts="${data}/options.json"
-    write_options "${opts}" ". + {herdr_web_password: \"${CA_WEB_PASSWORD}\"}"
-    start_ca svcauth-a "${data}" "${opts}"
-    wait_ca svcauth-a || return 0
-    if services_wait_health svcauth-a; then
-        pass "A: /services/api/health answers through nginx"
-    else
-        fail "A: /services/api/health did not answer within 30 s"
-        return 0
-    fi
-
-    # At most two failed logins per container: every request through nginx shares the loopback client address.
-    hdr="$(services_login svcauth-a 'Wrong-Pass9?')"
-    assert_eq "A: a wrong password is refused with 401" "$(services_first_status "${hdr}")" "401"
-    hdr="$(services_login svcauth-a "${CA_WEB_PASSWORD}")"
-    assert_eq "A: the right password returns 204" "$(services_first_status "${hdr}")" "204"
-    assert_match "A: Set-Cookie carries hwv_session" "${hdr}" $'(^|\n)[Ss]et-[Cc]ookie: hwv_session='
-    assert_match "A: the session cookie is HttpOnly" "${hdr}" $'[Ss]et-[Cc]ookie: hwv_session=[^\n]*; HttpOnly'
-    assert_fail "A: the session cookie is not Secure (nginx clears X-Forwarded-Proto)" \
-        grep -qi '^set-cookie:.*; secure' <<<"${hdr}"
-    cookie="$(sed -nE 's/^[Ss]et-[Cc]ookie: (hwv_session=[^;]+).*/\1/p' <<<"${hdr}" | head -n 1)"
-    if [[ -z "${cookie}" ]]; then
-        fail "A: no session cookie could be extracted, the authenticated checks are skipped"
-        return 0
-    fi
-
-    out="$(ca_ingress svcauth-a -H "Cookie: ${cookie}" http://127.0.0.1:8099/services/api/session)"
-    json_check "A: /api/session reports authenticated with the cookie" "${out}" '.authenticated == true'
-    out="$(ca_ingress svcauth-a http://127.0.0.1:8099/services/api/session)"
-    json_check "A: /api/session reports not authenticated without the cookie" "${out}" '.authenticated == false'
-    assert_eq "A: the gated /api/roster answers 200 with the cookie" \
-        "$(ca_ingress_status svcauth-a /services/api/roster -H "Cookie: ${cookie}")" "200"
-    assert_eq "A: the gated /api/roster answers 401 without the cookie" \
-        "$(ca_ingress_status svcauth-a /services/api/roster)" "401"
-    assert_eq "A: the WebSocket upgrade with the cookie returns 101" \
-        "$(ca_ws_status svcauth-a /services/ws -H "Cookie: ${cookie}")" "101"
-    out="$(ca_ws_status svcauth-a /services/ws)"
-    if [[ -n "${out}" && "${out}" != "101" ]]; then
-        pass "A: the WebSocket upgrade without the cookie is refused (${out})"
-    else
-        fail "A: the WebSocket upgrade without the cookie was not refused (status '${out}')"
-    fi
-
-    # The hash is persistent and private; the plaintext exists nowhere on disk or in the log.
-    assert_eq "A: the auth file in the plugin config dir has mode 600" \
-        "$(ca_exec svcauth-a stat -c '%a' "${CA_WEB_CONFIG_DIR}/auth.json" 2>/dev/null)" "600"
-    assert_fail "A: the plaintext password is not in the plugin config dir" \
-        ca_exec svcauth-a grep -rqF -- "${CA_WEB_PASSWORD}" "${CA_WEB_CONFIG_DIR}"
-    logs="$(ca_logs svcauth-a)"
-    assert_match "A: run.sh logged that the login password was set" "${logs}" 'herdr-web-service login password set'
-    assert_fail "A: the plaintext password is not in the container log" grep -qF -- "${CA_WEB_PASSWORD}" <<<"${logs}"
-
-    # Re-creation on the same /data: the hash survives, the login works again without any new step.
-    restart_ca svcauth-a
-    wait_ca svcauth-a || return 0
-    if services_wait_health svcauth-a; then
-        hdr="$(services_login svcauth-a "${CA_WEB_PASSWORD}")"
-        assert_eq "A: after a container re-creation the same password still returns 204" \
-            "$(services_first_status "${hdr}")" "204"
-    else
-        fail "A: /services/api/health did not answer within 30 s after the re-creation"
-    fi
-    assert_fail "A: the plaintext password is not in the log after the re-creation either" \
-        grep -qF -- "${CA_WEB_PASSWORD}" <<<"$(ca_logs svcauth-a)"
-
-    # --- Container B: a password the plugin rejects (no uppercase letter) -------------------------------------
-    data="${SCRATCH_DIR}/services-auth/b/data"
-    mkdir -p "${data}"
-    opts="${data}/options.json"
-    write_options "${opts}" '. + {herdr_web_password: "short1!"}'
-    start_ca svcauth-b "${data}" "${opts}"
-    wait_ca svcauth-b || return 0
-    logs="$(ca_logs svcauth-b)"
-    assert_match "B: a rejected password is a warning" "${logs}" 'WARNING.*herdr-web-service rejected herdr_web_password'
-    assert_match "B: the warning names the unmet rule (uppercase letter)" "${logs}" '[Uu]pper'
-    assert_fail "B: the rejected password is not in the container log" grep -qF -- 'short1!' <<<"${logs}"
-    assert_ok "B: nginx still answers (the weak password did not stop run.sh)" \
-        ca_exec svcauth-b curl -fsS -o /dev/null http://127.0.0.1:8099/terminal/
-    if services_wait_health svcauth-b; then
-        hdr="$(services_login svcauth-b "${CA_WEB_PASSWORD}")"
-        assert_eq "B: the login stays closed (503)" "$(services_first_status "${hdr}")" "503"
-    else
-        fail "B: /services/api/health did not answer within 30 s"
-    fi
-
-    # --- Container C: no option at all -----------------------------------------------------------------------
-    data="${SCRATCH_DIR}/services-auth/c/data"
-    mkdir -p "${data}"
-    opts="${data}/options.json"
-    write_options "${opts}"
-    start_ca svcauth-c "${data}" "${opts}"
-    wait_ca svcauth-c || return 0
-    assert_match "C: the log says the login is disabled until herdr_web_password is set" "$(ca_logs svcauth-c)" \
-        'login is disabled until the add-on option herdr_web_password is set'
-    if services_wait_health svcauth-c; then
-        hdr="$(services_login svcauth-c "${CA_WEB_PASSWORD}")"
-        assert_eq "C: the login answers 503" "$(services_first_status "${hdr}")" "503"
-    else
-        fail "C: /services/api/health did not answer within 30 s"
-    fi
-}
-
-# =============================================================================
 # Scenario docs (static: no container, no image)
 # =============================================================================
 # markdown_without_section FILE HEADING -- FILE without the level-2 section that starts at the exact line HEADING (up to
@@ -1821,35 +1393,31 @@ scenario_docs() {
 
     # Headings of every user-facing part of the phase, and the three option sections.
     # shellcheck disable=SC2016
-    for item in '## Claude Code' '## herdr' '## herdr plugins' '## Web UI (/services/)' "${migration}" \
-        '### `claude_code_oauth_token`' '### `anthropic_api_key`' '### `herdr_web_password`'; do
+    for item in '## Claude Code' '## herdr-core and hc-tui' '## Web UI' "${migration}" \
+        '### `claude_code_oauth_token`' '### `anthropic_api_key`'; do
         assert_ok "DOCS.md has the heading ${item}" grep -qxF -- "${item}" "${docs}"
     done
 
     # The exact commands, variables and paths the documentation promises.
-    for item in 'herdr plugin action invoke subagent.watch.setup' 'herdr plugin action invoke subagent.watch.open' \
-        'martin.claude-limits.show' '/opt/herdr-plugins/herdr-claude-limits/bin/status.sh' \
-        'herdr server reload-config' 'CODING_ASSISTANTS_NO_ATTACH' 'bash --noprofile' 'claude update' \
-        '/data/.local/share/claude/versions' 'claude mcp remove' 'imontes.herdr-web-service' \
+    for item in 'hc server stop' 'HC_SOCKET' 'HC_TERMINAL_ID' 'HC_VERSION' 'HC_TUI_VERSION' 'Ovis' \
+        'CODING_ASSISTANTS_NO_ATTACH' 'bash --noprofile' 'claude update' \
+        '/data/.local/share/claude/versions' 'claude mcp remove' \
         'CLAUDE_CODE_OAUTH_TOKEN' 'ANTHROPIC_API_KEY' 'coding-assistants:begin'; do
         assert_ok "DOCS.md mentions ${item}" grep -qF -- "${item}" "${docs}"
     done
 
     # Option names match the shipped schema.
-    for item in claude_code_oauth_token anthropic_api_key herdr_web_password; do
+    for item in claude_code_oauth_token anthropic_api_key; do
         assert_ok "config.yaml schema declares ${item}" grep -qE "^  ${item}: password\?$" "${ADDON_DIR}/config.yaml"
     done
 
-    # Every plugin directory the documentation names is created by the Dockerfile.
-    while IFS= read -r name; do
-        assert_ok "plugin directory ${name} named in DOCS.md exists in the Dockerfile" \
-            grep -qF "/opt/herdr-plugins/${name}" "${ADDON_DIR}/Dockerfile"
-    done < <(grep -oE '/opt/herdr-plugins/[A-Za-z0-9._-]+' "${docs}" | sed 's#^/opt/herdr-plugins/##' | sort -u)
-
-    # The documented plugin pins are the shipped ones.
-    while IFS=$'\t' read -r key value; do
-        assert_ok "DOCS.md names the build.yaml pin ${key}" grep -qF -- "${value}" "${docs}"
-    done < <(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 ~ /^HERDR_.*_REF$/')
+    # The removed herdr plugins and web service are gone from the image build, the options and the nginx config.
+    for item in 'herdr-plugins' 'herdr-web-service' 'HERDR_.*_REF'; do
+        assert_fail "Dockerfile and build.yaml no longer carry ${item}" grep -qE -- "${item}" "${ADDON_DIR}/Dockerfile" "${ADDON_DIR}/build.yaml"
+    done
+    assert_fail "config.yaml no longer declares herdr_web_password" grep -q 'herdr_web_password' "${ADDON_DIR}/config.yaml"
+    assert_fail "nginx.conf no longer routes /services/" grep -q 'services' "${ADDON_DIR}/nginx.conf"
+    assert_fail "the subpath patch is deleted" test -e "${ADDON_DIR}/patches/herdr-web-service-subpath.patch"
 
     # No mention of the previous multiplexer outside the migration section (CHANGELOG history is excluded on purpose).
     markdown_without_section "${docs}" "${migration}" >"${tmp}/DOCS.md"

@@ -2,8 +2,8 @@
 
 [![Release][release-shield]][release] ![Project Stage][project-stage-shield] ![Project Maintenance][maintenance-shield]
 
-Terminal environment with Claude Code, OpenCode, OpenAI Codex and GitHub Copilot CLI in herdr sessions — accessible via
-SSH and web terminal.
+Terminal environment with Claude Code, OpenCode, OpenAI Codex and GitHub Copilot CLI in hc sessions — accessible via SSH
+and web terminal.
 
 ## About
 
@@ -15,8 +15,8 @@ pre-installed:
 - **OpenAI Codex** (`codex`) — OpenAI's coding agent in the terminal (`codex login --device-auth`)
 - **GitHub Copilot CLI** (`copilot`) — GitHub Copilot in the terminal
 
-Sessions are managed by **herdr**: SSH and the web terminal attach to one shared session that survives disconnects. The
-terminal is reachable via HA ingress (web) and SSH on a published port.
+Sessions are managed by **herdr-core (hc)** and shown with **hc-tui**: SSH and the web terminal attach to one shared
+session that survives disconnects. The terminal is reachable via HA ingress (web) and SSH on a published port.
 
 Access to your HA configuration directory (`/homeassistant`) is included so the assistants can read and modify your
 automations, scripts, and configs directly.
@@ -26,10 +26,8 @@ automations, scripts, and configs directly.
 - SSH server with public-key authentication (port configurable via HA network settings)
 - Web terminal via HA ingress (no port forwarding needed)
 - Shared Admin UI shell with Home Assistant theme sync and compact navigation with icons
-- Persistent herdr session (workspaces, tabs, panes) shared between SSH and web terminal
+- Persistent hc session (spaces, tabs, panes) shared between SSH and web terminal
 - Claude Code with a persistent, self-updating install, persisted login state and the add-on's MCP servers registered
-- herdr plugins (subagent-watch, claude-limits) linked for opt-in use, plus a web UI for your agents at `/services/`
-  (Services tab) protected by a login password set through an add-on option
 - Environment variables injected into every session (API keys, tokens)
 - Full tool suite: `git`, `gh`, `jq`, `yq`, `rg`, `fd`, `fzf`, `bat`, `lazygit`, `bun`, `uv`, `task`, `httpie`,
   `shellcheck`

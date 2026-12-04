@@ -326,69 +326,6 @@ RUN ARCH=$(uname -m) \
     && rm -rf /tmp/codex \
     && [ "$(codex --version | awk '{print $NF}')" = "${CODEX_VERSION}" ]
 
-# herdr plugins (phase 23, plugin review gate 23-PLUGIN-REVIEW.md). Each plugin is checked out at a pinned COMMIT into
-# /opt/herdr-plugins/<repository-name>: none of the repositories has a tag, so a tag pin is not possible (D-06). The pins
-# are ARG defaults, mirrored 1:1 in build.yaml and compared by `internal/verify-coding-assistants.sh drift`. The commit
-# is fetched directly (`git fetch --depth 1 origin <sha>`), checked out detached, and `git rev-parse HEAD` must equal
-# the pin or the build fails. `.git` is removed afterwards. run.sh links every directory below /opt/herdr-plugins into
-# herdr before the server starts (the plugins' startup hooks run when the server comes up).
-# No plugin setup action runs at build time or at runtime, and the add-on writes no herdr config.toml and no Claude
-# settings.json (D-02, D-04): wiring such as subagent-watch's key binding or claude-limits' tab-bar entry stays opt-in.
-# subagent-watch needs Node >= 22 (NodeSource 24.x above); claude-limits needs jq and curl (installed above).
-# These blocks sit after all the download layers on purpose, so a pin bump does not invalidate them.
-ARG HERDR_SUBAGENT_WATCH_REF=c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-subagent-watch \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && git -C "${PLUGIN_DIR}" init -q \
-    && git -C "${PLUGIN_DIR}" remote add origin https://github.com/silencechung/herdr-subagent-watch.git \
-    && git -C "${PLUGIN_DIR}" fetch -q --depth 1 origin "${HERDR_SUBAGENT_WATCH_REF}" \
-    && git -C "${PLUGIN_DIR}" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git -C "${PLUGIN_DIR}" rev-parse HEAD)" = "${HERDR_SUBAGENT_WATCH_REF}" ] \
-    && rm -rf "${PLUGIN_DIR}/.git"
-
-ARG HERDR_CLAUDE_LIMITS_REF=9c0c9a1931ac91f9d865031e2dc58d66a7d1b594
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-claude-limits \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && git -C "${PLUGIN_DIR}" init -q \
-    && git -C "${PLUGIN_DIR}" remote add origin https://github.com/martin-saldinger/herdr-claude-limits.git \
-    && git -C "${PLUGIN_DIR}" fetch -q --depth 1 origin "${HERDR_CLAUDE_LIMITS_REF}" \
-    && git -C "${PLUGIN_DIR}" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git -C "${PLUGIN_DIR}" rev-parse HEAD)" = "${HERDR_CLAUDE_LIMITS_REF}" ] \
-    && rm -rf "${PLUGIN_DIR}/.git"
-
-# herdr-web-service — fetched like the plugins above, then PATCHED and BUILT here: the stock client hard-codes
-# root-absolute URLs (/api/..., /ws, /sw.js, ...) that cannot work behind the HA ingress sub-path (user decision 3), so
-# patches/herdr-web-service-subpath.patch (9 client files, no server file) makes every URL relative. The patch was
-# validated against exactly this pin by internal/spike-herdr-web-service.sh (23-SPIKE-WEB-SERVICE.md). A build failure at
-# `git apply` therefore means the pin moved: re-validate the patch with the spike script before bumping.
-# `herdr plugin link` skips the manifest [[build]] steps, so the build runs here: `bun install --frozen-lockfile` (the
-# plugin's own lockfile), `bun run build` (vite -> dist/), then the production prune proven in the spike (node_modules
-# 148 MB -> 19 MB, server still starts) and removal of the bun install cache. The final asserts fail the build when
-# dist/index.html is missing or the built JavaScript still contains a root-absolute /api/, /ws, ... string.
-ARG HERDR_WEB_SERVICE_REF=e9082b3fb969064e89153a8c6b2170366982f7f9
-COPY patches/herdr-web-service-subpath.patch /tmp/herdr-web-service-subpath.patch
-# hadolint ignore=DL3003
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-web-service \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && cd "${PLUGIN_DIR}" \
-    && git init -q . \
-    && git remote add origin https://github.com/i-montes/herdr-web-service.git \
-    && git fetch -q --depth 1 origin "${HERDR_WEB_SERVICE_REF}" \
-    && git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git rev-parse HEAD)" = "${HERDR_WEB_SERVICE_REF}" ] \
-    && git apply --check /tmp/herdr-web-service-subpath.patch \
-    && git apply /tmp/herdr-web-service-subpath.patch \
-    && bun install --frozen-lockfile \
-    && bun run build \
-    && test -f dist/index.html \
-    && rm -rf node_modules \
-    && bun install --frozen-lockfile --production \
-    && rm -rf /root/.bun/install/cache /tmp/herdr-web-service-subpath.patch .git \
-    && test -f dist/index.html \
-    && if grep -rEq "[\"'\`]/(api/|ws[\"'\`]|sw\\.js|assets/|manifest|icon|apple-touch)" dist --include='*.js'; then \
-        echo "herdr-web-service: root-absolute URL left in the built client" >&2; exit 1; \
-    fi
-
 # Web UI + nginx config
 RUN mkdir -p /opt/coding-assistants
 COPY index.html info.html icon.png /opt/coding-assistants/

@@ -12,9 +12,6 @@ args:
   CODEX_VERSION: "0.171.0"
   CODEX_SHA256_X86_64: "8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3"
   CODEX_SHA256_AARCH64: "d8c43bee6cf11b01eb18b95f4d7961092bc40228180808859e70dabb7784c1c9"
-  HERDR_SUBAGENT_WATCH_REF: "c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8"
-  HERDR_WEB_SERVICE_REF: "e9082b3fb969064e89153a8c6b2170366982f7f9"
-  HERDR_CLAUDE_LIMITS_REF: "9c0c9a1931ac91f9d865031e2dc58d66a7d1b594"
   # Pinned release tools: the Dockerfile ARG defaults are mirrored 1:1. Renovate bumps *_VERSION (annotations below);
   # the refresh-pins.yml workflow refreshes digests and Dockerfile (internal/update-tool-pins.sh) on Renovate PRs.
   # renovate: datasource=github-releases depName=mikefarah/yq extractVersion=^v(?<version>.+)$

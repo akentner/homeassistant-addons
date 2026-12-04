@@ -58,23 +58,17 @@ test("uses the shared topbar and starts HA enhancement and terminal helpers once
   assert.ok(state.events.includes("terminal.dispose"));
 });
 
-test("navigation lazy-loads Services and preserves both iframe instances across routes and languages", async () => {
+test("navigation preserves the terminal iframe instance across routes and languages", async () => {
   const state = await mount();
   try {
     const terminal = byId(state.root, "frameTerminal");
-    const services = byId(state.root, "frameServices");
-    assert.ok(!prop(services, "src"));
-    await navigate("services");
-    assert.equal(prop(services, "src"), "./services/");
-    assert.equal(String(prop(terminal, "hidden")), "true");
     await navigate("info");
+    assert.equal(String(prop(terminal, "hidden")), "true");
     setLang("de");
     await settle();
         assert.ok(state.root.textContent.includes("Versionen"));
     await navigate("terminal");
     assert.equal(byId(state.root, "frameTerminal"), terminal);
-    assert.equal(byId(state.root, "frameServices"), services);
-    assert.equal(prop(services, "src"), "./services/");
     assert.equal(prop(terminal, "src"), "./terminal/");
     assert.notEqual(String(prop(terminal, "hidden")), "true");
     assert.equal(state.events.filter(x => x === "terminal.setup").length, 1);
