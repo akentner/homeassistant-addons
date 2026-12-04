@@ -31,7 +31,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
     && node --version \
     && npm --version
 
-# Pinned GitHub release tools (yq, ha CLI, ttyd, fff-mcp, eza, delta, difftastic, yazi, atuin, tealdeer, lazygit).
+# Pinned release tools (yq, ha CLI, ttyd, herdr-core, hc-tui, fff-mcp, eza, delta, difftastic, yazi, atuin, tealdeer,
+# lazygit).
 # No GitHub API call at build time: the unauthenticated API is rate limited on shared CI runners and returned an empty
 # tag (curl exit 22). Every tool is an ARG version plus the SHA256 of its x86_64 asset (the add-on builds for amd64
 # only); the ARG defaults are mirrored 1:1 in build.yaml (verify scenario `drift`). Renovate bumps the *_VERSION values;
@@ -95,26 +96,41 @@ RUN curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION
     && echo "${TTYD_SHA256_X86_64}  /usr/local/bin/ttyd" | sha256sum -c - \
     && chmod +x /usr/local/bin/ttyd
 
-# herdr — terminal workspace manager for coding agents (static release binary, replaces the previous multiplexer).
-# CI forwards only the standard build args (BUILD_FROM, VERSION, BUILD_*), so build.yaml args never reach this build:
-# the pins live here as ARG defaults and are mirrored 1:1 in build.yaml (internal/verify-coding-assistants.sh, scenario
-# `drift`, fails when they diverge). The digests are the GitHub release asset digests of the tag. The architecture
-# is picked with `uname -m`; any other value fails the build.
-ARG HERDR_VERSION=0.9.5
-ARG HERDR_SHA256_X86_64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
-ARG HERDR_SHA256_AARCH64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
-RUN ARCH=$(uname -m) \
-    && case "${ARCH}" in \
-        x86_64) HERDR_SHA256="${HERDR_SHA256_X86_64}" ;; \
-        aarch64) HERDR_SHA256="${HERDR_SHA256_AARCH64}" ;; \
-        *) echo "herdr: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
-    esac \
+# herdr-core (hc) — terminals for coding agents that outlive their viewers (static release binary, replaces herdr).
+# hc has no GitHub releases: the official archives live on releases.herdr.dev, which also serves a manifest.json with
+# the digest of every archive (`curl https://releases.herdr.dev/core/<version>/manifest.json`). The build fetches one
+# pinned archive, no manifest and no `latest`. As above, the ARG defaults are mirrored 1:1 in build.yaml (verify
+# scenario `drift`). The binary is installed as herdr-core with `hc` beside it, as the official installer does.
+# Licence texts (Apache-2.0) are kept next to the binary.
+ARG HC_VERSION=0.1.23
+ARG HC_SHA256_X86_64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+RUN mkdir -p /tmp/hc /usr/share/doc/herdr-core \
     && curl -fsSL \
-        "https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/herdr-linux-${ARCH}" \
-        -o /usr/local/bin/herdr \
-    && echo "${HERDR_SHA256}  /usr/local/bin/herdr" | sha256sum -c - \
-    && chmod +x /usr/local/bin/herdr \
-    && [ "$(herdr --version | cut -d' ' -f2)" = "${HERDR_VERSION}" ]
+        "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-x86_64.tar.gz" \
+        -o /tmp/hc/hc.tar.gz \
+    && echo "${HC_SHA256_X86_64}  /tmp/hc/hc.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/hc/hc.tar.gz -C /tmp/hc \
+    && install -m 0755 /tmp/hc/herdr-core /usr/local/bin/herdr-core \
+    && ln -s herdr-core /usr/local/bin/hc \
+    && install -m 0644 /tmp/hc/LICENSE /tmp/hc/THIRD-PARTY-NOTICES /usr/share/doc/herdr-core/ \
+    && rm -rf /tmp/hc \
+    && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
+
+# hc-tui — terminal UI for herdr-core (spaces, tabs, panes); the entry point of the web terminal and of SSH logins
+# (via coding-assistants-attach). Static musl release binary, Apache-2.0. The digest is the GitHub release asset digest
+# of tag v<version> (also listed in the release's sha256sums.txt).
+ARG HC_TUI_VERSION=0.1.27
+ARG HC_TUI_SHA256_X86_64=673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9
+RUN mkdir -p /tmp/hc-tui /usr/share/doc/hc-tui \
+    && curl -fsSL \
+        "https://github.com/followcat/hc-tui/releases/download/v${HC_TUI_VERSION}/hc-tui-${HC_TUI_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+        -o /tmp/hc-tui/hc-tui.tar.gz \
+    && echo "${HC_TUI_SHA256_X86_64}  /tmp/hc-tui/hc-tui.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/hc-tui/hc-tui.tar.gz -C /tmp/hc-tui \
+    && install -m 0755 /tmp/hc-tui/hc-tui /usr/local/bin/hc-tui \
+    && install -m 0644 /tmp/hc-tui/LICENSE /tmp/hc-tui/NOTICE /usr/share/doc/hc-tui/ \
+    && rm -rf /tmp/hc-tui \
+    && [ "$(hc-tui --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1)" = "${HC_TUI_VERSION}" ]
 
 # fff-mcp — fast file search MCP server for AI agents (glibc build for Debian)
 ARG FFF_VERSION=0.11.0
@@ -277,8 +293,9 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
 # hadolint ignore=DL3016
 RUN npm install -g @github/copilot fx mcp-server-mysql
 
-# OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like herdr: ARG defaults are mirrored 1:1
-# in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag rust-v<version>.
+# OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like the tools above: ARG defaults are
+# mirrored 1:1 in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag
+# rust-v<version>.
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
 ARG CODEX_VERSION=0.171.0
@@ -386,7 +403,7 @@ COPY TOOLS.md /etc/coding-assistants/TOOLS.md
 COPY sshd_config /etc/ssh/sshd_config
 RUN mkdir -p /run/sshd
 
-# Attach-or-create wrapper — the only way into the shared herdr session (ttyd and the SSH login hooks call it).
+# Attach-or-create wrapper — the only way into the shared hc session (ttyd and the SSH login hooks call it).
 # Kept next to the end of the file on purpose: a change here must not invalidate the download layers above.
 COPY coding-assistants-attach /usr/local/bin/coding-assistants-attach
 RUN chmod +x /usr/local/bin/coding-assistants-attach

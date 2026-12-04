@@ -29,14 +29,14 @@
 #                    across a container re-creation, no MQTT/database secret in either container log
 #   drift            (static, no Docker) build.yaml args mirror the Dockerfile ARG defaults 1:1; a deliberately
 #                    changed copy must FAIL the comparison (negative control)
-#   herdr-core       herdr server owned by run.sh (workspace main at /homeassistant, fish panes with the add-on
-#                    environment, respawn after kill -9), two concurrent clients share ONE session, a missing
-#                    server degrades to a plain fish shell
-#   herdr-attach     SSH login hooks (bash + fish) and the ttyd command go through coding-assistants-attach, the
-#                    escape variables keep scripted/nested shells out, a real sshd round trip lands in herdr, no
-#                    herdr config.toml is written, the previous multiplexer is gone from image and code
-#   surface          versions.json carries claude and herdr, MOTD shows herdr, info.html has the version rows,
-#                    backup_exclude lists the herdr runtime files, no previous-multiplexer text in TOOLS.md/info.html
+#   hc-core          hc core owned by run.sh (terminal main at /homeassistant, fish terminals with the add-on
+#                    environment, watchdog restart after kill -9), two concurrent clients share ONE session, a missing
+#                    core degrades to a plain fish shell
+#   hc-attach        SSH login hooks (bash + fish) and the ttyd command go through coding-assistants-attach, the
+#                    escape variables keep scripted/nested shells out, a real sshd round trip lands in hc-tui, no
+#                    hc config.toml is written, the previous multiplexer is gone from image and code
+#   surface          versions.json carries claude, hc and hc-tui, MOTD shows them, info.html has the version rows,
+#                    backup_exclude lists the hc runtime files, no previous-multiplexer text in TOOLS.md/info.html
 #   plugins          the approved herdr plugins (23-PLUGIN-REVIEW.md) are registered at their pinned checkouts, a broken
 #                    plugin directory only yields a warning (D-07), no herdr config.toml / Claude settings.json is
 #                    written (D-02, D-04), claude-limits' poller starts without credentials, subagent-watch's launcher
@@ -96,7 +96,7 @@ declare -A CA_OPTS=()
 declare -A CA_EXTRA=()
 
 # Registered scenarios: NAME -> function scenario_<NAME with - replaced by _>
-SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift herdr-core herdr-attach surface
+SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift hc-core hc-attach surface
     plugins services services-auth docs)
 # Scenarios that need neither Docker nor the image: when only these are selected the image build is skipped.
 STATIC_SCENARIOS=(drift docs)
@@ -883,9 +883,9 @@ scenario_mcp_integrations() {
 # =============================================================================
 # Scenario drift (static: no container, no image)
 # =============================================================================
-# CI forwards only the standard build args, so the herdr and codex pins live as Dockerfile ARG defaults and are mirrored in
-# build.yaml `args:`. Every build.yaml arg except VERSION must equal the Dockerfile default, and every Dockerfile
-# `ARG HERDR_*=` / `ARG CODEX_*=` default must exist in build.yaml.
+# CI forwards only the standard build args, so the hc, hc-tui and codex pins live as Dockerfile ARG defaults and are
+# mirrored in build.yaml `args:`. Every build.yaml arg except VERSION must equal the Dockerfile default, and every
+# Dockerfile `ARG HC_*=` / `ARG CODEX_*=` default must exist in build.yaml.
 
 # build_yaml_args FILE -- the `args:` block as KEY<TAB>VALUE lines (quotes stripped)
 build_yaml_args() {
@@ -936,8 +936,8 @@ scenario_drift() {
         fail "build.yaml and the Dockerfile ARG defaults drifted: ${out}"
     fi
     local key
-    for key in HERDR_VERSION HERDR_SHA256_X86_64 HERDR_SHA256_AARCH64 HERDR_SUBAGENT_WATCH_REF HERDR_WEB_SERVICE_REF \
-        HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
+    for key in HC_VERSION HC_SHA256_X86_64 HC_TUI_VERSION HC_TUI_SHA256_X86_64 HERDR_SUBAGENT_WATCH_REF \
+        HERDR_WEB_SERVICE_REF HERDR_CLAUDE_LIMITS_REF CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
         HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
         TEALDEER_VERSION LAZYGIT_VERSION; do
         assert_eq "build.yaml carries the pin ${key}" \
@@ -946,17 +946,20 @@ scenario_drift() {
     assert_match "plugin pins are full 40-character commit SHAs" \
         "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /_REF$/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{40} )+$'
 
+    assert_match "hc and hc-tui digests are 64-character hex SHA256 values" \
+        "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^HC(_TUI)?_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){2}$'
+
     assert_match "codex digests are 64-character hex SHA256 values" \
         "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^CODEX_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){2}$'
 
     # Negative controls: the comparison must fail on a changed value and on a pin missing from build.yaml.
-    sed -E 's/^(  HERDR_VERSION: ").*(")$/\10.0.0-drift\2/' "${by}" >"${tmp}/changed-value.yaml"
+    sed -E 's/^(  HC_VERSION: ").*(")$/\10.0.0-drift\2/' "${by}" >"${tmp}/changed-value.yaml"
     if drift_compare "${tmp}/changed-value.yaml" "${df}" >/dev/null; then
-        fail "negative control: a changed HERDR_VERSION did not fail the drift check"
+        fail "negative control: a changed HC_VERSION did not fail the drift check"
     else
-        pass "negative control: a changed HERDR_VERSION fails the drift check"
+        pass "negative control: a changed HC_VERSION fails the drift check"
     fi
-    grep -v '^  HERDR_SHA256_AARCH64:' "${by}" >"${tmp}/missing-key.yaml"
+    grep -v '^  HC_TUI_SHA256_X86_64:' "${by}" >"${tmp}/missing-key.yaml"
     if drift_compare "${tmp}/missing-key.yaml" "${df}" >/dev/null; then
         fail "negative control: a pin missing from build.yaml did not fail the drift check"
     else
@@ -1082,34 +1085,39 @@ probe_field() { sed -nE "s/^.*\b$2=([^ ]*).*$/\1/p" <<<"$1" | head -n 1; }
 # probe_text LINE -- everything after "text="
 probe_text() { sed -nE 's/^.* text=(.*)$/\1/p' <<<"$1"; }
 
-# ca_herdr NAME ARGS... -- herdr CLI with the add-on's config dir (docker exec does not carry run.sh's exports)
-ca_herdr() { ca_exec "$1" env XDG_CONFIG_HOME=/data/.config herdr "${@:2}"; }
-
-# herdr_server_pid NAME -- PID of the `herdr server` process (comm herdr, command line contains "server")
-herdr_server_pid() {
-    # shellcheck disable=SC2016
-    ca_exec "$1" sh -c 'for d in /proc/[0-9]*; do
-        if [ "$(cat "$d/comm" 2>/dev/null)" = herdr ] && tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q server; then
-            echo "${d#/proc/}"; break
-        fi
-    done'
+# ca_hc NAME ARGS... -- hc CLI with the add-on's socket and state dirs (docker exec does not carry run.sh's exports)
+ca_hc() {
+    ca_exec "$1" env XDG_CONFIG_HOME=/data/.config XDG_STATE_HOME=/data/.local/state HC_SOCKET=/run/hc/core.sock \
+        hc "${@:2}"
 }
 
-# herdr_count NAME -- number of processes whose comm is herdr (server plus attached clients)
-herdr_count() {
+# hc_core_up NAME -- the core answers on its socket (a plain connect: hc commands would start a stopped core)
+hc_core_up() {
+    ca_exec "$1" python3 -I -c 'import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(1)
+s.connect(sys.argv[1])' /run/hc/core.sock
+}
+
+# hc_core_pid NAME -- PID of the running core (`herdr-core serve`; found without any hc command, because hc commands
+# start a stopped core with the caller's environment and would race the watchdog)
+hc_core_pid() { ca_exec "$1" pgrep -f '^/usr/local/bin/herdr-core serve' 2>/dev/null | head -n 1; }
+
+# hc_tui_count NAME -- number of hc-tui client processes
+hc_tui_count() {
     # shellcheck disable=SC2016
     ca_exec "$1" sh -c 'n=0; for d in /proc/[0-9]*; do
-        [ "$(cat "$d/comm" 2>/dev/null)" = herdr ] && n=$((n + 1))
+        [ "$(cat "$d/comm" 2>/dev/null)" = hc-tui ] && n=$((n + 1))
     done; echo "$n"'
 }
 
-# herdr_wait_server NAME [NOT_PID] -- wait up to 20 s for a running server (with a pid different from NOT_PID)
-herdr_wait_server() {
+# hc_wait_core NAME [NOT_PID] -- wait up to 30 s for a running core (with a pid different from NOT_PID)
+hc_wait_core() {
     local i pid
-    for i in $(seq 1 40); do
-        if [[ "$(ca_herdr "$1" status --json 2>/dev/null | jq -r '.server.running' 2>/dev/null)" == "true" ]]; then
-            pid="$(herdr_server_pid "$1")"
-            if [[ -n "${pid}" && "${pid}" != "${2:-}" ]]; then
+    for i in $(seq 1 60); do
+        if hc_core_up "$1" >/dev/null 2>&1; then
+            pid="$(hc_core_pid "$1")"
+            if [[ -n "${pid}" && "${pid}" != "null" && "${pid}" != "${2:-}" ]]; then
                 return 0
             fi
         fi
@@ -1118,104 +1126,102 @@ herdr_wait_server() {
     return 1
 }
 
-# herdr_main_workspaces NAME -- number of workspaces labelled main
-herdr_main_workspaces() {
-    ca_herdr "$1" workspace list 2>/dev/null | jq '[.result.workspaces[] | select(.label == "main")] | length'
-}
+# hc_terminals NAME FILTER -- jq FILTER over `hc ls --json`
+hc_terminals() { ca_hc "$1" ls --json 2>/dev/null | jq -r "$2"; }
 
-scenario_herdr_core() {
-    local data opts want_ver out ws_count ws_id pane_id pane_json i pid1 pid2 expected got line1 line2 text
-    data="${SCRATCH_DIR}/herdr-core/data"
+scenario_hc_core() {
+    local data opts want_ver want_tui out i pid1 pid2 expected got line1 line2 text line
+    data="${SCRATCH_DIR}/hc-core/data"
     mkdir -p "${data}"
     opts="${data}/options.json"
     write_options "${opts}" ".claude_code_oauth_token=\"${CA_OAUTH_FIXTURE}\""
-    start_ca herdr-core "${data}" "${opts}"
-    wait_ca herdr-core || return 0
+    start_ca hc-core "${data}" "${opts}"
+    wait_ca hc-core || return 0
 
-    want_ver="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HERDR_VERSION" { print $2 }')"
-    assert_eq "herdr --version shows the build.yaml pin" "$(ca_exec herdr-core herdr --version | cut -d' ' -f2)" \
-        "${want_ver}"
+    want_ver="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_VERSION" { print $2 }')"
+    want_tui="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_TUI_VERSION" { print $2 }')"
+    assert_eq "hc --version shows the build.yaml pin" "$(ca_exec hc-core hc --version | cut -d' ' -f2)" "${want_ver}"
+    assert_match "hc-tui --version shows the build.yaml pin" "$(ca_exec hc-core hc-tui --version)" "${want_tui//./\\.}"
 
-    out="$(ca_herdr herdr-core status --json)"
-    json_check "herdr server is running" "${out}" '.server.running == true'
-    json_check "herdr socket lives under /data/.config/herdr/" "${out}" \
-        '.server.socket | startswith("/data/.config/herdr/")'
+    assert_ok "the hc core answers on /run/hc/core.sock" hc_core_up hc-core
+    assert_eq "the socket directory is private (mode 700)" "$(ca_exec hc-core stat -c %a /run/hc)" "700"
 
-    out="$(ca_herdr herdr-core workspace list)"
-    ws_count="$(jq '.result.workspaces | length' <<<"${out}")"
-    assert_eq "exactly one workspace exists before the first client" "${ws_count}" "1"
-    assert_eq "that workspace is labelled main" "$(jq -r '.result.workspaces[0].label' <<<"${out}")" "main"
-    ws_id="$(jq -r '.result.workspaces[0].workspace_id' <<<"${out}")"
-    pane_json="$(ca_herdr herdr-core pane list)"
-    pane_id="$(jq -r --arg ws "${ws_id}" '[.result.panes[] | select(.workspace_id == $ws or (.pane_id | startswith($ws + ":")))][0].pane_id' <<<"${pane_json}")"
-    assert_eq "root pane of main has cwd /homeassistant" \
-        "$(jq -r --arg p "${pane_id}" '.result.panes[] | select(.pane_id == $p) | .cwd' <<<"${pane_json}")" \
-        "/homeassistant"
+    assert_eq "exactly one terminal exists before the first client" "$(hc_terminals hc-core '.terminals | length')" "1"
+    assert_eq "that terminal is named main" "$(hc_terminals hc-core '.terminals[0].name')" "main"
+    assert_eq "terminal main has cwd /homeassistant" "$(hc_terminals hc-core '.terminals[0].cwd')" "/homeassistant"
+    assert_eq "terminal main runs fish" "$(hc_terminals hc-core '.terminals[0].agent')" "fish"
 
-    # The pane environment is the server's environment: fish panes, the add-on exports, PATH with the launcher.
-    ca_exec herdr-core rm -f /tmp/pane-env.txt
-    ca_herdr herdr-core pane run "${pane_id}" \
-        "string join '|' \$SHELL \$HA_URL \$HERDR_ENV \$CLAUDE_CODE_OAUTH_TOKEN (command -v claude) > /tmp/pane-env.txt" \
-        >/dev/null 2>&1
-    expected="/usr/bin/fish|http://homeassistant:8123|1|${CA_OAUTH_FIXTURE}|/root/.local/bin/claude"
-    got=""
-    for i in $(seq 1 30); do
-        got="$(ca_exec herdr-core cat /tmp/pane-env.txt 2>/dev/null || true)"
-        [[ -n "${got}" ]] && break
-        sleep 0.5
-    done
-    assert_eq "pane environment (SHELL|HA_URL|HERDR_ENV|oauth token|claude path)" "${got}" "${expected}"
+    # The terminal environment is the core's environment: fish, the add-on exports, PATH with the launcher.
+    # shellcheck disable=SC2016
+    out="$(ca_hc hc-core run --no-parent --json sh -c 'echo "$SHELL|$HA_URL|$CLAUDE_CODE_OAUTH_TOKEN|$(command -v claude)"' 2>&1 | jq -r '.output' | tr -d '\r' | tail -n 1)"
+    expected="/usr/bin/fish|http://homeassistant:8123|${CA_OAUTH_FIXTURE}|/root/.local/bin/claude"
+    assert_eq "terminal environment (SHELL|HA_URL|oauth token|claude path)" "${out}" "${expected}"
 
-    # Respawn: kill -9 the server, run.sh's loop must bring up a different one within 20 s.
-    pid1="$(herdr_server_pid herdr-core)"
+    # Watchdog: kill -9 the core, run.sh's loop must bring up a different one within 30 s.
+    # Crash of the core process (the holder survives and respawns a core WITHOUT the add-on environment): the watchdog in
+    # run.sh notices that, says so, and replaces holder and core; new terminals have the add-on environment again.
+    pid1="$(hc_core_pid hc-core)"
     if [[ -z "${pid1}" ]]; then
-        fail "could not find the herdr server process"
+        fail "could not find the hc core process"
     else
-        ca_exec herdr-core kill -9 "${pid1}"
-        if herdr_wait_server herdr-core "${pid1}"; then
-            pid2="$(herdr_server_pid herdr-core)"
-            pass "server respawned within 20 s (pid ${pid1} -> ${pid2})"
-        else
-            fail "no new herdr server within 20 s after kill -9 of pid ${pid1}"
-        fi
-        assert_match "the respawn is logged as a warning" "$(ca_logs herdr-core)" 'WARNING.*herdr server exited'
+        ca_exec hc-core kill -9 "${pid1}"
+        out=""
+        for i in $(seq 1 60); do
+            sleep 1
+            # shellcheck disable=SC2016
+            out="$(ca_hc hc-core run --no-parent --json sh -c 'echo "$SHELL|$HA_URL|$CLAUDE_CODE_OAUTH_TOKEN|$(command -v claude)"' 2>/dev/null | jq -r '.output' 2>/dev/null | tr -d '\r' | tail -n 1)"
+            [[ "${out}" == "${expected}" && "$(hc_core_pid hc-core)" != "${pid1}" ]] && break
+        done
+        assert_eq "terminal environment after the core crash (watchdog replaced the core)" "${out}" "${expected}"
+        assert_match "the replacement is logged as a warning" "$(ca_logs hc-core)" 'WARNING.*hc core .*restarting it'
     fi
 
-    # Shared session: empty the session, then two simultaneous clients through the wrapper. Both must stay alive in
-    # herdr, share ONE session and leave exactly one workspace main (the flock in the wrapper).
-    for ws_id in $(ca_herdr herdr-core workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
-        ca_herdr herdr-core workspace close "${ws_id}" >/dev/null 2>&1
+    # Crash of holder and core together: same result.
+    pid1="$(hc_core_pid hc-core)"
+    ca_exec hc-core pkill -9 -f '^/usr/local/bin/herdr-core'
+    out=""
+    for i in $(seq 1 60); do
+        sleep 1
+        # shellcheck disable=SC2016
+        out="$(ca_hc hc-core run --no-parent --json sh -c 'echo "$SHELL|$HA_URL|$CLAUDE_CODE_OAUTH_TOKEN|$(command -v claude)"' 2>/dev/null | jq -r '.output' 2>/dev/null | tr -d '\r' | tail -n 1)"
+        [[ "${out}" == "${expected}" && "$(hc_core_pid hc-core)" != "${pid1}" ]] && break
     done
-    assert_eq "the session is empty before the clients attach" \
-        "$(ca_herdr herdr-core workspace list | jq '.result.workspaces | length')" "0"
-    out="$(ca_pty_probe "$(ca_cname herdr-core)" 6 2 coding-assistants-attach)"
+    assert_eq "terminal environment after killing holder and core" "${out}" "${expected}"
+
+    # Shared session: end every terminal, then two simultaneous clients through the wrapper. Both must stay alive in
+    # hc-tui, share ONE core and leave exactly one terminal main (the flock in the wrapper).
+    for i in $(hc_terminals hc-core '.terminals[].address'); do
+        ca_hc hc-core kill "${i}" >/dev/null 2>&1
+    done
+    assert_eq "the core has no live terminal before the clients attach" "$(hc_terminals hc-core '.terminals | length')" "0"
+    out="$(ca_pty_probe "$(ca_cname hc-core)" 6 2 coding-assistants-attach)"
     line1="$(sed -n 1p <<<"${out}")"
     line2="$(sed -n 2p <<<"${out}")"
     for i in 1 2; do
         line="${line1}"
         [[ "${i}" == "2" ]] && line="${line2}"
         assert_eq "client ${i} is alive" "$(probe_field "${line}" alive)" "1"
-        assert_eq "client ${i} runs herdr" "$(probe_field "${line}" comm)" "herdr"
+        assert_eq "client ${i} runs hc-tui" "$(probe_field "${line}" comm)" "hc-tui"
         if [[ "$(probe_field "${line}" bytes)" -gt 0 ]] 2>/dev/null; then
             pass "client ${i} produced output"
         else
             fail "client ${i} produced no output (${line})"
         fi
     done
-    assert_eq "exactly one workspace main after two concurrent first clients" "$(herdr_main_workspaces herdr-core)" "1"
-    assert_eq "no other workspace was created" \
-        "$(ca_herdr herdr-core workspace list | jq '.result.workspaces | length')" "1"
+    assert_eq "exactly one terminal main after two concurrent first clients" \
+        "$(hc_terminals hc-core '[.terminals[] | select(.name == "main")] | length')" "1"
+    assert_eq "no other terminal was created" "$(hc_terminals hc-core '.terminals | length')" "1"
 
-    # Fallback: no server answers (empty config dir) -> message and a plain fish shell, never a dead terminal.
-    out="$(ca_pty_probe "$(ca_cname herdr-core)" 14 1 env XDG_CONFIG_HOME=/tmp/no-herdr-here coding-assistants-attach)"
+    # Fallback: no core answers (wrong socket) -> message and a plain fish shell, never a dead terminal.
+    out="$(ca_pty_probe "$(ca_cname hc-core)" 14 1 env HC_SOCKET=/tmp/no-hc-here/core.sock coding-assistants-attach)"
     text="$(probe_text "${out}")"
-    assert_match "fallback message is shown" "${text}" 'herdr server is not running, starting a plain fish shell'
+    assert_match "fallback message is shown" "${text}" 'the hc core is not running, starting a plain fish shell'
     assert_eq "fallback shell is fish" "$(probe_field "${out}" comm)" "fish"
     assert_eq "fallback shell stays alive" "$(probe_field "${out}" alive)" "1"
 }
 
 # =============================================================================
-# Scenario herdr-attach
+# Scenario hc-attach
 # =============================================================================
 # legacy_multiplexer_sweep FILE... -- case-insensitive whole-word search for the previous multiplexer. Shell scripts
 # are searched without their comment lines (a comment may explain what was removed); every other file in full.
@@ -1236,64 +1242,64 @@ legacy_multiplexer_sweep() {
     return "${rc}"
 }
 
-scenario_herdr_attach() {
+scenario_hc_attach() {
     local data opts cname pid cmdline out line sweep_out bg_out baseline during
-    data="${SCRATCH_DIR}/herdr-attach/data"
+    data="${SCRATCH_DIR}/hc-attach/data"
     mkdir -p "${data}"
     opts="${data}/options.json"
     write_options "${opts}"
-    start_ca herdr-attach "${data}" "${opts}"
-    wait_ca herdr-attach || return 0
-    cname="$(ca_cname herdr-attach)"
+    start_ca hc-attach "${data}" "${opts}"
+    wait_ca hc-attach || return 0
+    cname="$(ca_cname hc-attach)"
 
-    # No client has attached yet: the add-on itself must not have written a herdr config (D-02, herdr defaults only).
-    assert_fail "no herdr config.toml exists before any client attached" \
-        ca_exec herdr-attach test -e /data/.config/herdr/config.toml
+    # No client has attached yet: the add-on itself must not have written an hc config (hc defaults only).
+    assert_fail "no hc config.toml exists before any client attached" \
+        ca_exec hc-attach test -e /data/.config/herdr-core/config.toml
 
     assert_eq "profile.d hook calls the wrapper" \
-        "$(ca_count herdr-attach 'exec coding-assistants-attach' /etc/profile.d/00-coding-assistants.sh)" "1"
+        "$(ca_count hc-attach 'exec coding-assistants-attach' /etc/profile.d/00-coding-assistants.sh)" "1"
     assert_eq "fish conf hook calls the wrapper" \
-        "$(ca_count herdr-attach 'exec coding-assistants-attach' /data/.config/fish/conf.d/00-coding-assistants.fish)" "1"
+        "$(ca_count hc-attach 'exec coding-assistants-attach' /data/.config/fish/conf.d/00-coding-assistants.fish)" "1"
 
-    pid="$(ca_pid herdr-attach ttyd)"
+    pid="$(ca_pid hc-attach ttyd)"
     if [[ -z "${pid}" ]]; then
         fail "ttyd process not found"
     else
         # shellcheck disable=SC2016
-        cmdline="$(ca_exec herdr-attach sh -c 'tr "\0" " " < "/proc/$1/cmdline"' sh "${pid}")"
+        cmdline="$(ca_exec hc-attach sh -c 'tr "\0" " " < "/proc/$1/cmdline"' sh "${pid}")"
         assert_match "ttyd command line ends in coding-assistants-attach" "${cmdline}" 'coding-assistants-attach $'
     fi
     assert_ok "the web terminal answers through nginx" \
-        ca_exec herdr-attach curl -fsS -o /dev/null http://127.0.0.1:8099/terminal/
+        ca_exec hc-attach curl -fsS -o /dev/null http://127.0.0.1:8099/terminal/
 
     # Login-hook guards, exercised with a real login shell in a pseudo-terminal: only an interactive SSH login
-    # without the escape variables is captured by the wrapper (the client replaces the login shell: comm herdr).
+    # without the escape variables is captured by the wrapper (the client replaces the login shell: comm hc-tui).
     out="$(ca_pty_probe "${cname}" 5 1 env "SSH_CONNECTION=127.0.0.1 1 127.0.0.1 2222" bash -l)"
-    assert_eq "SSH login shell is replaced by the herdr client" "$(probe_field "${out}" comm)" "herdr"
+    assert_eq "SSH login shell is replaced by the hc-tui client" "$(probe_field "${out}" comm)" "hc-tui"
     out="$(ca_pty_probe "${cname}" 5 1 env "SSH_CONNECTION=127.0.0.1 1 127.0.0.1 2222" CODING_ASSISTANTS_NO_ATTACH=1 bash -l)"
     assert_eq "CODING_ASSISTANTS_NO_ATTACH keeps the login shell" "$(probe_field "${out}" comm)" "bash"
-    out="$(ca_pty_probe "${cname}" 5 1 env "SSH_CONNECTION=127.0.0.1 1 127.0.0.1 2222" HERDR_ENV=1 bash -l)"
-    assert_eq "HERDR_ENV (inside a pane) keeps the login shell" "$(probe_field "${out}" comm)" "bash"
+    out="$(ca_pty_probe "${cname}" 5 1 env "SSH_CONNECTION=127.0.0.1 1 127.0.0.1 2222" HC_TERMINAL_ID=t1 bash -l)"
+    assert_eq "HC_TERMINAL_ID (inside an hc terminal) keeps the login shell" "$(probe_field "${out}" comm)" "bash"
     out="$(ca_pty_probe "${cname}" 5 1 bash -l)"
     assert_eq "a login shell without SSH_CONNECTION is not captured" "$(probe_field "${out}" comm)" "bash"
 
-    # Real sshd round trip: the profile hook must start a herdr client next to the server.
-    ca_exec herdr-attach sh -c 'rm -f /tmp/verify-ssh-key /tmp/verify-ssh-key.pub \
+    # Real sshd round trip: the profile hook must start an hc-tui client.
+    ca_exec hc-attach sh -c 'rm -f /tmp/verify-ssh-key /tmp/verify-ssh-key.pub \
         && ssh-keygen -q -t ed25519 -N "" -f /tmp/verify-ssh-key \
         && cat /tmp/verify-ssh-key.pub >> /root/.ssh/authorized_keys'
-    baseline="$(herdr_count herdr-attach)"
-    bg_out="${SCRATCH_DIR}/herdr-attach-ssh.out"
+    baseline="$(hc_tui_count hc-attach)"
+    bg_out="${SCRATCH_DIR}/hc-attach-ssh.out"
     ca_pty_probe "${cname}" 8 1 ssh -tt -p 2222 -i /tmp/verify-ssh-key -o StrictHostKeyChecking=no \
         -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 >"${bg_out}" 2>&1 &
     local probe_pid=$!
     sleep 5
-    during="$(herdr_count herdr-attach)"
+    during="$(hc_tui_count hc-attach)"
     wait "${probe_pid}"
     line="$(cat "${bg_out}")"
     if [[ "${during}" -gt "${baseline}" ]]; then
-        pass "ssh login started a second herdr process (${baseline} -> ${during}) through the profile hook"
+        pass "ssh login started an hc-tui process (${baseline} -> ${during}) through the profile hook"
     else
-        fail "ssh login did not start a herdr client (herdr processes ${baseline} -> ${during}): ${line}"
+        fail "ssh login did not start an hc-tui client (processes ${baseline} -> ${during}): ${line}"
     fi
     if [[ "$(probe_field "${line}" bytes)" -gt 0 ]] 2>/dev/null; then
         pass "ssh round trip produced output"
@@ -1301,31 +1307,26 @@ scenario_herdr_attach() {
         fail "ssh round trip produced no output (${line})"
     fi
 
-    # Write the same catalog format as machine add without requiring a remote Herdr server.
+    # SSH client state (config, known hosts) written by a user survives a container replacement.
     # shellcheck disable=SC2016
-    assert_ok "write Herdr catalog and SSH client fixtures through their normal paths" ca_exec herdr-attach bash -lc '
+    assert_ok "write SSH client fixtures through their normal paths" ca_exec hc-attach bash -lc '
         printf "%s\n" "Host verify-machine" "    HostName verify.example" > ~/.ssh/config
         printf "verify.example %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" > ~/.ssh/known_hosts
-        jq -n '"'"'{version: 1, ssh: [{id: "0123456789abcdef0123456789abcdef", label: "Verify",
-            target: "verify-machine", session: "default", enabled: true}]}'"'"' \
-            > "${XDG_STATE_HOME}/herdr/client/endpoints.json"
     '
-    restart_ca herdr-attach
-    wait_ca herdr-attach || return 0
-    out="$(ca_exec herdr-attach bash -lc 'herdr machine list --json')"
-    assert_match "saved Herdr machine is visible in a replacement container" "${out}" 'verify-machine'
+    restart_ca hc-attach
+    wait_ca hc-attach || return 0
     assert_eq "SSH resolves the saved alias after container replacement" \
-        "$(ca_exec herdr-attach ssh -G verify-machine 2>/dev/null | awk '$1 == "hostname" {print $2}')" \
+        "$(ca_exec hc-attach ssh -G verify-machine 2>/dev/null | awk '$1 == "hostname" {print $2}')" \
         "verify.example"
     assert_ok "SSH trusts the stored host after container replacement" \
-        ca_exec herdr-attach ssh-keygen -F verify.example
+        ca_exec hc-attach ssh-keygen -F verify.example
     assert_ok "authorized_keys is regenerated from the configured options" \
-        ca_exec herdr-attach bash -c '[[ -f ~/.ssh/authorized_keys && ! -s ~/.ssh/authorized_keys ]]'
+        ca_exec hc-attach bash -c '[[ -f ~/.ssh/authorized_keys && ! -s ~/.ssh/authorized_keys ]]'
 
     # The previous multiplexer is gone: image and repository.
     assert_fail "the previous multiplexer is not installed in the image" \
-        ca_exec herdr-attach sh -c 'command -v tmux'
-    assert_fail "its system-wide config file is not in the image" ca_exec herdr-attach test -e /etc/tmux.conf
+        ca_exec hc-attach sh -c 'command -v tmux'
+    assert_fail "its system-wide config file is not in the image" ca_exec hc-attach test -e /etc/tmux.conf
     assert_fail "its config file is gone from the repository" test -e "${ADDON_DIR}/tmux.conf"
     if sweep_out="$(legacy_multiplexer_sweep "${ADDON_DIR}/Dockerfile" "${ADDON_DIR}/nginx.conf" "${ADDON_DIR}/run.sh")"; then
         pass "no mention of the previous multiplexer in Dockerfile, nginx.conf and run.sh (code lines)"
@@ -1346,21 +1347,23 @@ yaml_list_has() {
 }
 
 scenario_surface() {
-    local data opts want_ver vj entry
-    want_ver="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HERDR_VERSION" { print $2 }')"
+    local data opts want_ver want_tui vj entry
+    want_ver="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_VERSION" { print $2 }')"
+    want_tui="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_TUI_VERSION" { print $2 }')"
 
     # The legacy Info URL now bootstraps the shared shell; version rows live in its Info component.
     assert_ok "info.html opens the Info view" grep -qF 'data-initial-view="info"' "${ADDON_DIR}/info.html"
     # JavaScript template syntax is matched literally.
     # shellcheck disable=SC2016
-    for entry in '["claude", "Claude Code"]' '["herdr", "herdr"]' 'id=${`v-${key}`}'; do
+    for entry in '["claude", "Claude Code"]' '["hc", "hc"]' '["hc_tui", "hc-tui"]' 'id=${`v-${key}`}'; do
         assert_ok "Info component contains ${entry}" grep -qF -- "${entry}" "${ADDON_DIR}/app/web/static/app.mjs"
     done
-    for entry in '.config/herdr/*.sock' '.config/herdr/*.log' '.config/herdr/session-snapshots/*' \
-        '.local/share/claude/*'; do
+    for entry in '.local/state/herdr-core/*/*.log' '.local/state/herdr-core/*/*.lock' \
+        '.local/state/herdr-core/*/screens/*' '.local/share/claude/*'; do
         assert_ok "backup_exclude contains ${entry}" yaml_list_has "${ADDON_DIR}/config.yaml" backup_exclude "${entry}"
     done
-    assert_ok "TOOLS.md mentions herdr" grep -qw herdr "${ADDON_DIR}/TOOLS.md"
+    # shellcheck disable=SC2016
+    assert_ok "TOOLS.md mentions hc and hc-tui" grep -qE '^- `hc` ' "${ADDON_DIR}/TOOLS.md"
     if entry="$(legacy_multiplexer_sweep "${ADDON_DIR}/Dockerfile" "${ADDON_DIR}/nginx.conf" "${ADDON_DIR}/run.sh" \
         "${ADDON_DIR}/TOOLS.md" "${ADDON_DIR}/info.html")"; then
         pass "no mention of the previous multiplexer in Dockerfile, nginx.conf, run.sh, TOOLS.md, info.html"
@@ -1377,9 +1380,10 @@ scenario_surface() {
     wait_ca surface || return 0
     vj="$(ca_exec surface curl -fsS http://127.0.0.1:8099/versions.json)"
     json_check "versions.json has a non-empty claude field" "${vj}" '(.claude | length) > 0'
-    json_check "versions.json herdr field equals the build.yaml pin (${want_ver})" "${vj}" \
-        ".herdr == \"${want_ver}\""
-    assert_ok "/etc/motd shows the herdr version" ca_exec surface grep -q "herdr ${want_ver}" /etc/motd
+    json_check "versions.json hc field equals the build.yaml pin (${want_ver})" "${vj}" ".hc == \"${want_ver}\""
+    json_check "versions.json hc_tui field equals the build.yaml pin (${want_tui})" "${vj}" ".hc_tui == \"${want_tui}\""
+    assert_ok "/etc/motd shows the hc and hc-tui versions" \
+        ca_exec surface grep -q "hc ${want_ver}  |  hc-tui ${want_tui}" /etc/motd
 }
 
 # =============================================================================

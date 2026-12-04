@@ -1,8 +1,9 @@
 #!/bin/bash
-# Refresh the pinned GitHub release tools of the coding-assistants add-on (yq, ha CLI, ttyd, fff, eza, delta, difftastic,
-# yazi, atuin, tealdeer, lazygit). The *_VERSION values in build.yaml are the source (Renovate bumps them); this script
+# Refresh the pinned release tools of the coding-assistants add-on (yq, ha CLI, ttyd, herdr-core, hc-tui, fff, eza,
+# delta, difftastic, yazi, atuin, tealdeer, lazygit). The *_VERSION values in build.yaml are the source (Renovate bumps them); this script
 # copies them into the Dockerfile ARG defaults and refreshes both *_SHA256_X86_64 pins in Dockerfile and build.yaml from
-# the GitHub release asset digests (ttyd publishes none: its SHA256SUMS release asset is used instead).
+# the GitHub release asset digests (ttyd publishes none: its SHA256SUMS release asset is used instead; herdr-core has no
+# GitHub releases: the digest comes from the manifest.json on releases.herdr.dev).
 # Scenario `drift` of verify-coding-assistants.sh checks that Dockerfile and build.yaml stay in sync.
 #
 # Usage: internal/update-tool-pins.sh [PREFIX...]   (default: every tool, e.g. `YQ DELTA` for a subset)
@@ -17,6 +18,8 @@ TOOLS=(
     "YQ|mikefarah/yq|v|yq_linux_amd64"
     "HA_CLI|home-assistant/cli||ha_amd64"
     "TTYD|tsl0922/ttyd||ttyd.x86_64"
+    "HC|herdrdev/herdr-core|v|herdr-core-linux-x86_64.tar.gz"
+    "HC_TUI|followcat/hc-tui|v|hc-tui-{v}-x86_64-unknown-linux-musl.tar.gz"
     "FFF|dmtrKovalenko/fff|v|fff-mcp-x86_64-unknown-linux-gnu"
     "EZA|eza-community/eza|v|eza_x86_64-unknown-linux-gnu.tar.gz"
     "DELTA|dandavison/delta||delta-{v}-x86_64-unknown-linux-gnu.tar.gz"
@@ -38,6 +41,9 @@ for entry in "${TOOLS[@]}"; do
     if [[ "${prefix}" == "TTYD" ]]; then
         digest="$(curl -fsSL "https://github.com/${repo}/releases/download/${tag}/SHA256SUMS" \
             | awk -v a="${asset}" '$2 == a { print $1 }')"
+    elif [[ "${prefix}" == "HC" ]]; then
+        digest="$(curl -fsSL "https://releases.herdr.dev/core/${version}/manifest.json" \
+            | jq -r '.targets["linux-x86_64"].sha256')"
     else
         digest="$(gh api "repos/${repo}/releases/tags/${tag}" \
             --jq ".assets[] | select(.name == \"${asset}\") | .digest" | sed 's/^sha256://')"

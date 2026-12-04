@@ -15,7 +15,7 @@ const { html, render } = await import(new URL("vendor/admin-ui/ui.mjs", STATIC))
 const { setLang } = await import(new URL("vendor/admin-ui/i18n.mjs", STATIC));
 const { App, infoPath } = await import(new URL("app.mjs", STATIC));
 const byId = (root, id) => findAll(root, n => prop(n, "id") === id)[0];
-const versions = { addon: "1.3.1-0", claude: "2.0.0", herdr: "0.9.3", opencode: "2.2.6", codex: "0.167.0" };
+const versions = { addon: "1.3.1-0", claude: "2.0.0", hc: "0.1.23", hc_tui: "0.1.27", opencode: "2.2.6", codex: "0.167.0" };
 
 async function mount(props = {}) {
   location.hash = "";
@@ -86,7 +86,8 @@ test("the legacy Info entry shows version rows; untrusted version values remain 
   const state = await mount({ initialView: "info", fetchVersions: async () => ({ ...versions, claude: hostile }) });
   try {
     assert.equal(byId(state.root, "v-claude").textContent, hostile);
-    assert.equal(byId(state.root, "v-herdr").textContent, versions.herdr);
+    assert.equal(byId(state.root, "v-hc").textContent, versions.hc);
+    assert.equal(byId(state.root, "v-hc_tui").textContent, versions.hc_tui);
     assert.equal(byId(state.root, "v-codex").textContent, versions.codex);
     assert.equal(findAll(state.root, n => prop(n, "src") === "x").length, 0);
     assert.ok(findAll(state.root, n => n.localName === "th").every(n => prop(n, "scope") === "row"));

@@ -46,7 +46,7 @@ const ICONS = {
 export function Info({ versions, error }) {
   const tt = useT();
   const rows = [
-    ["addon", tt("ca.info.addon")], ["claude", "Claude Code"], ["herdr", "herdr"],
+    ["addon", tt("ca.info.addon")], ["claude", "Claude Code"], ["hc", "hc"], ["hc_tui", "hc-tui"],
     ["opencode", "OpenCode"], ["codex", "Codex"],
   ];
   return html`<div class="info-content">

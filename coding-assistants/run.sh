@@ -7,15 +7,7 @@ bashio::log.level "${LOG_LEVEL}"
 # Persist /data directories for all coding assistants
 mkdir -p \
     /data/.config/opencode \
-    /data/.local/share/opencode \
-    /data/.local/state/herdr/client
-
-# Carry over saved machines and the selected machine if the old container files still exist.
-for state_file in endpoints.json endpoint-selection.json; do
-    if [[ -f "/root/.local/state/herdr/client/${state_file}" ]]; then
-        cp -pn "/root/.local/state/herdr/client/${state_file}" /data/.local/state/herdr/client/
-    fi
-done
+    /data/.local/share/opencode
 
 # Git config persistence — copy on first run, then symlink
 if [[ -f /root/.gitconfig ]] && [[ ! -f /data/.gitconfig ]]; then
@@ -165,20 +157,21 @@ bashio::log.info "Updated tool context in Claude Code CLAUDE.md and Codex AGENTS
 # Write MOTD with current addon version and tool versions (absolute launcher path: PATH is not extended yet)
 ADDON_VERSION=$(bashio::addon.version)
 CLAUDE_VERSION=$(/root/.local/bin/claude --version 2>/dev/null | head -n 1 | cut -d' ' -f1) || true
-HERDR_BIN_VERSION=$(herdr --version 2>/dev/null | head -n 1 | cut -d' ' -f2) || true
+HC_BIN_VERSION=$(hc --version 2>/dev/null | head -n 1 | cut -d' ' -f2) || true
+HC_TUI_BIN_VERSION=$(hc-tui --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1) || true
 OPENCODE_VERSION=$(opencode --version 2>/dev/null | head -1)
 CODEX_BIN_VERSION=$(codex --version 2>/dev/null | head -n 1 | awk '{print $NF}') || true
 MOTD_HA_URL=$(bashio::config 'ha_url')
 cat > /etc/motd << EOF
-Coding Assistants ${ADDON_VERSION}  |  claude ${CLAUDE_VERSION}  |  herdr ${HERDR_BIN_VERSION}  |  opencode ${OPENCODE_VERSION}  |  codex ${CODEX_BIN_VERSION}
+Coding Assistants ${ADDON_VERSION}  |  claude ${CLAUDE_VERSION}  |  hc ${HC_BIN_VERSION}  |  hc-tui ${HC_TUI_BIN_VERSION}  |  opencode ${OPENCODE_VERSION}  |  codex ${CODEX_BIN_VERSION}
 HA: ${MOTD_HA_URL}
 EOF
 
 # Version info for web UI
 # slug: HA's info page of this add-on (/config/app/<slug>/info) is linked from the topbar; empty hides the link
 ADDON_SLUG=$(bashio::api.supervisor GET /addons/self/info false ".slug" 2> /dev/null) || ADDON_SLUG=""
-printf '{"addon":"%s","slug":"%s","claude":"%s","herdr":"%s","opencode":"%s","codex":"%s"}\n' \
-    "${ADDON_VERSION}" "${ADDON_SLUG}" "${CLAUDE_VERSION}" "${HERDR_BIN_VERSION}" "${OPENCODE_VERSION}" "${CODEX_BIN_VERSION}" \
+printf '{"addon":"%s","slug":"%s","claude":"%s","hc":"%s","hc_tui":"%s","opencode":"%s","codex":"%s"}\n' \
+    "${ADDON_VERSION}" "${ADDON_SLUG}" "${CLAUDE_VERSION}" "${HC_BIN_VERSION}" "${HC_TUI_BIN_VERSION}" "${OPENCODE_VERSION}" "${CODEX_BIN_VERSION}" \
     > /opt/coding-assistants/versions.json
 
 # Fish config persistence — copy defaults on first run, then symlink
@@ -509,16 +502,18 @@ export XDG_CONFIG_HOME="/data/.config"
 export XDG_DATA_HOME="/data/.local/share"
 export XDG_STATE_HOME="/data/.local/state"
 export CODEX_HOME="/data/.codex"
+export HC_SOCKET="/run/hc/core.sock"
+export HC_TUI_NO_UPDATE_CHECK=1
 export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
 EOF
     printf 'export HA_URL=%q\n' "${HA_URL}"
     printf 'export HA_TOKEN=%q\n' "${HA_TOKEN}"
     printf 'export SUPERVISOR_TOKEN=%q\n' "${SUPERVISOR_TOKEN}"
     cat << 'EOF'
-# SSH: attach to the shared herdr session (SSH and the web terminal end in the same session). Only for interactive
-# SSH logins: HERDR_ENV marks a shell inside a herdr pane (never nest), CODING_ASSISTANTS_NO_ATTACH is the escape
-# hatch (also set by the wrapper's plain-shell fallback), a non-terminal stdin is a scripted login.
-if [[ -n "$SSH_CONNECTION" ]] && [[ -z "$HERDR_ENV" ]] && [[ -z "$CODING_ASSISTANTS_NO_ATTACH" ]] && [[ -t 0 ]]; then
+# SSH: attach to the shared hc session (SSH and the web terminal end in the same session). Only for interactive
+# SSH logins: HC_TERMINAL_ID marks a shell inside an hc terminal (never nest), CODING_ASSISTANTS_NO_ATTACH is the
+# escape hatch (also set by the wrapper's plain-shell fallback), a non-terminal stdin is a scripted login.
+if [[ -n "$SSH_CONNECTION" ]] && [[ -z "$HC_TERMINAL_ID" ]] && [[ -z "$CODING_ASSISTANTS_NO_ATTACH" ]] && [[ -t 0 ]]; then
     exec coding-assistants-attach
 fi
 EOF
@@ -538,6 +533,8 @@ export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
 export XDG_CONFIG_HOME="/data/.config"
 export XDG_DATA_HOME="/data/.local/share"
 export XDG_STATE_HOME="/data/.local/state"
+export HC_SOCKET="/run/hc/core.sock"
+export HC_TUI_NO_UPDATE_CHECK=1
 export HA_URL
 export HA_TOKEN
 export SUPERVISOR_TOKEN
@@ -590,6 +587,8 @@ set -x XDG_CONFIG_HOME /data/.config
 set -x XDG_DATA_HOME /data/.local/share
 set -x XDG_STATE_HOME /data/.local/state
 set -x CODEX_HOME /data/.codex
+set -x HC_SOCKET /run/hc/core.sock
+set -x HC_TUI_NO_UPDATE_CHECK 1
 set -U fish_user_paths (string match -rv '^/homeassistant/(bin|scripts/bin)' $fish_user_paths)
 fish_add_path /root/.opencode/bin /root/.local/bin /usr/local/bin
 
@@ -607,8 +606,8 @@ EOF
     printf 'set -x SUPERVISOR_TOKEN %s\n' "${SUPERVISOR_TOKEN}"
     cat << 'EOF'
 
-# SSH: attach to the shared herdr session (same guards as the bash profile hook; panes have HERDR_ENV=1)
-if set -q SSH_CONNECTION; and not set -q HERDR_ENV; and not set -q CODING_ASSISTANTS_NO_ATTACH; and status is-interactive
+# SSH: attach to the shared hc session (same guards as the bash profile hook; terminals have HC_TERMINAL_ID)
+if set -q SSH_CONNECTION; and not set -q HC_TERMINAL_ID; and not set -q CODING_ASSISTANTS_NO_ATTACH; and status is-interactive
     exec coding-assistants-attach
 end
 EOF
@@ -692,86 +691,55 @@ if [[ "${KEY_COUNT}" -eq 0 ]]; then
     bashio::log.warning "No SSH authorized_keys configured — SSH login will be impossible."
 fi
 
-# herdr plugins -- every directory under /opt/herdr-plugins (checked out at pinned commits by the Dockerfile) is linked
-# into herdr BEFORE the server starts, because the plugins' [[startup]] hooks (web-service server, claude-limits poller)
-# run when the server comes up. `herdr plugin link` needs an absolute path, works without a server and is idempotent
-# (the registry lives in /data/.config/herdr). A failing link is only a warning (D-07): a plugin problem must never
-# stop the terminal. The add-on deliberately runs NO plugin setup action and writes NO herdr config.toml and NO Claude
-# settings.json (D-02, D-04, user decision 2): key bindings, sidebar rows and tab-bar entries are documented opt-ins.
-mkdir -p /data/.config/herdr
-for plugin_dir in /opt/herdr-plugins/*/; do
-    [[ -d "${plugin_dir}" ]] || continue
-    plugin_dir="${plugin_dir%/}"
-    if ! herdr plugin link "${plugin_dir}" > /dev/null 2>&1; then
-        bashio::log.warning "herdr plugin link failed for ${plugin_dir}, continuing"
-    fi
-done
-PLUGIN_COUNT=$(herdr plugin list --json 2>/dev/null | jq -r '.result.plugins | length' 2>/dev/null) || PLUGIN_COUNT="?"
-bashio::log.info "herdr plugins registered: ${PLUGIN_COUNT}"
-
-# herdr-web-service login password (user decision 4): the plugin creates its password only through a host-side setup
-# pane, so the optional add-on option `herdr_web_password` feeds the plugin's own `set-password`. The value goes over
-# STDIN with the printf builtin (never as an argument, never into a file or a log line); the plugin stores only an
-# argon2id hash in its config dir (mode 600, persistent in /data) and reads it per request, so no restart is needed.
-# The option is the source of truth on every start; removing it later does NOT delete an existing auth file. Without a
-# password the login answers 503. A password the plugin rejects is only a warning (D-07) and its message lists the unmet
-# rules, never the password. Never enable xtrace in this block.
-if [[ -d /opt/herdr-plugins/herdr-web-service ]]; then
-    HERDR_WEB_PASSWORD=$(bashio::config 'herdr_web_password') || HERDR_WEB_PASSWORD=""
-    if [[ -z "${HERDR_WEB_PASSWORD}" || "${HERDR_WEB_PASSWORD}" == "null" ]]; then
-        bashio::log.info "herdr-web-service login is disabled until the add-on option herdr_web_password is set"
-    else
-        WEB_CONFIG_DIR=$(herdr plugin config-dir imontes.herdr-web-service 2> /dev/null) || WEB_CONFIG_DIR=""
-        if [[ -z "${WEB_CONFIG_DIR}" ]]; then
-            bashio::log.warning "herdr-web-service config dir is unknown, login password not set"
-        else
-            mkdir -p "${WEB_CONFIG_DIR}"
-            if WEB_PASSWORD_OUT=$(printf '%s\n' "${HERDR_WEB_PASSWORD}" \
-                | HERDR_PLUGIN_CONFIG_DIR="${WEB_CONFIG_DIR}" \
-                    sh /opt/herdr-plugins/herdr-web-service/scripts/bun.sh \
-                    /opt/herdr-plugins/herdr-web-service/scripts/plugin.ts set-password 2>&1); then
-                bashio::log.info "herdr-web-service login password set from herdr_web_password"
-            else
-                bashio::log.warning "herdr-web-service rejected herdr_web_password, login stays closed: ${WEB_PASSWORD_OUT}"
-            fi
-        fi
-    fi
-    unset HERDR_WEB_PASSWORD WEB_PASSWORD_OUT WEB_CONFIG_DIR
+# herdr-core (hc) -- the core is started HERE (after every export above, the env_vars injection and the fish conf) and
+# never by a client: the core's environment becomes the environment of every terminal, so terminals get PATH
+# (/root/.local/bin), HA_URL/HA_TOKEN/SUPERVISOR_TOKEN and the Claude auth variables. SHELL/LANG/LC_ALL are set for
+# this one command only. HC_SOCKET pins the socket into a private directory (hc keeps no password: whoever reaches the
+# socket runs commands as root) and, because it is set, hc-tui never starts a core of its own.
+# `hc server start` daemonizes the core (plus a holder process that keeps the terminals). A watchdog restarts it when it
+# stops answering (`hc server stop` therefore acts as a restart): clients fall back to a plain fish shell meanwhile.
+# If only the core process dies, the holder respawns it within seconds, but that core has a different environment (no
+# tokens). The marker CODING_ASSISTANTS_HC_CORE tells the watchdog which core was started here; any other core is
+# replaced together with the holder. Kept terminals (--keep) come back as fresh shells.
+mkdir -p /run/hc && chmod 700 /run/hc
+hc_core_start() {
+    (
+        cd /homeassistant 2> /dev/null || cd /
+        CODING_ASSISTANTS_HC_CORE=1 SHELL=/usr/bin/fish LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 hc server start > /dev/null 2>&1
+    )
+}
+# hc_core_env_ok -- the running core carries the marker (it was started by hc_core_start)
+hc_core_env_ok() {
+    local pid
+    pid=$(pgrep -f '^/usr/local/bin/herdr-core serve' | head -n 1)
+    [[ -n "${pid}" ]] && tr '\0' '\n' < "/proc/${pid}/environ" 2> /dev/null | grep -qx 'CODING_ASSISTANTS_HC_CORE=1'
+}
+hc_core_restart() {
+    pkill -9 -f '^/usr/local/bin/herdr-core' || true
+    hc_core_start || true
+}
+if ! hc_core_start; then
+    bashio::log.warning "hc server start failed (clients fall back to a plain fish shell until the watchdog succeeds)"
 fi
-
-# herdr server -- started HERE (after every export above, the env_vars injection and the fish conf) and never by a
-# client: the server's environment becomes the environment of every pane, so panes get PATH (/root/.local/bin),
-# HA_URL/HA_TOKEN/SUPERVISOR_TOKEN and the Claude auth variables. SHELL/LANG/LC_ALL are set for this one command only.
-# Respawn loop (D-07): a crashed or stopped server (`herdr server stop` therefore acts as a restart) must not leave
-# SSH and the web terminal without a session; clients fall back to a plain fish shell meanwhile. `|| rc=$?` keeps
-# errexit from ending the loop.
-mkdir -p /data/.config/herdr
+# Terminal `main` (cwd /homeassistant) exists before the first client attaches.
+if coding-assistants-attach --ensure; then
+    bashio::log.info "hc core is running"
+else
+    bashio::log.warning "hc core did not answer within 8 s (clients fall back to a plain fish shell until it does)"
+fi
 (
-    cd /homeassistant || cd /
     while true; do
-        rc=0
-        SHELL=/usr/bin/fish LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 herdr server || rc=$?
-        bashio::log.warning "herdr server exited (status ${rc}), restarting in 3 s"
-        sleep 3
+        sleep 5
+        # --ensure waits up to 8 s for a core that is down, so a dead core is restarted after ~13 s at most
+        if ! coding-assistants-attach --ensure > /dev/null 2>&1; then
+            bashio::log.warning "hc core is not answering, restarting it"
+            hc_core_restart
+        elif ! hc_core_env_ok; then
+            bashio::log.warning "hc core was respawned without the add-on environment, restarting it"
+            hc_core_restart
+        fi
     done
 ) &
-
-HERDR_UP=0
-for _ in $(seq 1 50); do
-    if herdr status --json 2>/dev/null | jq -e '.server.running == true' > /dev/null 2>&1; then
-        HERDR_UP=1
-        break
-    fi
-    sleep 0.2
-done
-if [[ "${HERDR_UP}" == "1" ]]; then
-    # Workspace `main` (cwd /homeassistant) exists before the first client attaches.
-    coding-assistants-attach --ensure \
-        || bashio::log.warning "Could not create the herdr workspace 'main' (clients will retry)"
-    bashio::log.info "herdr server is running"
-else
-    bashio::log.warning "herdr server did not answer within 10 s (clients fall back to a plain fish shell until it does)"
-fi
 
 # Start sshd (background)
 bashio::log.info "Starting SSH server on port 2222..."

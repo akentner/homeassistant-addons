@@ -12,9 +12,6 @@ args:
   CODEX_VERSION: "0.171.0"
   CODEX_SHA256_X86_64: "8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3"
   CODEX_SHA256_AARCH64: "d8c43bee6cf11b01eb18b95f4d7961092bc40228180808859e70dabb7784c1c9"
-  HERDR_VERSION: "0.9.5"
-  HERDR_SHA256_X86_64: "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d"
-  HERDR_SHA256_AARCH64: "17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c"
   HERDR_SUBAGENT_WATCH_REF: "c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8"
   HERDR_WEB_SERVICE_REF: "e9082b3fb969064e89153a8c6b2170366982f7f9"
   HERDR_CLAUDE_LIMITS_REF: "9c0c9a1931ac91f9d865031e2dc58d66a7d1b594"
@@ -29,6 +26,12 @@ args:
   # renovate: datasource=github-releases depName=tsl0922/ttyd
   TTYD_VERSION: "1.7.7"
   TTYD_SHA256_X86_64: "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
+  # renovate: datasource=github-tags depName=herdrdev/herdr-core extractVersion=^v(?<version>.+)$
+  HC_VERSION: "0.1.23"
+  HC_SHA256_X86_64: "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d"
+  # renovate: datasource=github-releases depName=followcat/hc-tui extractVersion=^v(?<version>.+)$
+  HC_TUI_VERSION: "0.1.27"
+  HC_TUI_SHA256_X86_64: "673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9"
   # renovate: datasource=github-releases depName=dmtrKovalenko/fff extractVersion=^v(?<version>.+)$
   FFF_VERSION: "0.11.0"
   FFF_SHA256_X86_64: "1b645947cfa086f8080cd6419899e32cb2c531b122618c1141d9155e449ce647"
