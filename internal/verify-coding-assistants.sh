@@ -35,6 +35,13 @@
 #                    two concurrent logins), ssh with a command is not captured, terminals and the core survive a
 #                    client disconnect, no hc config.toml is written, the previous multiplexer is gone from image
 #                    and code
+#   ovis             Ovis (pinned fork commit, base path support) behind nginx /services/ under an ingress-like prefix:
+#                    <base href> and cookie path from X-Ingress-Path (a forged value is neutralised), token required
+#                    (generated into /data/.ovis-token when the option is empty, the option wins when set, never in
+#                    a log or in another process), same-origin check passes only with the browser's host, the UI shell,
+#                    an asset, the API and the WebSocket work through the proxy, the CSP allows the add-on's iframe, Ovis
+#                    listens on localhost only, hc core keeps its environment (and is replaced by the watchdog after a
+#                    kill) with Ovis running
 #   surface          versions.json carries claude, hc and hc-tui, MOTD shows them, info.html has the version rows,
 #                    backup_exclude lists the hc runtime files, no previous-multiplexer text in TOOLS.md/info.html
 #   docs             (static, no Docker) DOCS.md carries the headings, commands and paths of the add-on, the removed
@@ -85,8 +92,8 @@ declare -A CA_OPTS=()
 declare -A CA_EXTRA=()
 
 # Registered scenarios: NAME -> function scenario_<NAME with - replaced by _>
-SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift hc-core hc-attach surface
-    docs)
+SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift hc-core hc-attach ovis
+    surface docs)
 # Scenarios that need neither Docker nor the image: when only these are selected the image build is skipped.
 STATIC_SCENARIOS=(drift docs)
 
@@ -1349,6 +1356,199 @@ scenario_hc_attach() {
 # Scenario surface
 # =============================================================================
 # yaml_list_has FILE KEY ENTRY -- the top-level YAML list KEY in FILE contains the quoted entry ENTRY
+# =============================================================================
+# Scenario ovis
+# =============================================================================
+# The ingress prefix Home Assistant puts in front of the add-on; its Supervisor strips it and sends it in X-Ingress-Path.
+OVIS_INGRESS="/api/hassio_ingress/abc123"
+# The host the browser used (HA ingress passes it in X-Forwarded-Host, and the browser's Origin names it).
+OVIS_BROWSER_HOST="ha.verify.test"
+
+# ovis_curl NAME ARGS... -- curl inside the container, against nginx (port 8099) as the Supervisor's ingress would call it
+ovis_curl() { ca_exec "$1" curl -sS --max-time 20 "${@:2}"; }
+
+# ca_env_has NAME PID LINE -- the process environment has exactly this VAR=value line
+ca_env_has() { ca_environ "$1" "$2" | grep -qxF -- "$3"; }
+
+# ovis_pid NAME -- PID of the Ovis server process
+ovis_pid() { ca_exec "$1" pgrep -f '^bun --no-env-file server/index.ts' 2>/dev/null | head -n 1; }
+
+# ovis_wait NAME -- Ovis answers on its own port (up to 90 s: Bun starts it, it connects to the hc core)
+ovis_wait() {
+    local i
+    for i in $(seq 1 90); do
+        if ca_exec "$1" curl -fsS --max-time 3 http://127.0.0.1:7317/api/health >/dev/null 2>&1; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+
+# ovis_ws NAME TOKEN -- opens /ws through nginx like the browser would (cookie, Origin, forwarded host and ingress path)
+# and prints the number of text frames received within 8 s, or the HTTP status of a refused handshake.
+OVIS_WS_PY='
+import asyncio, sys
+import websockets
+
+token, ingress, host = sys.argv[1:4]
+
+async def main():
+    headers = {"Origin": f"http://{host}", "X-Forwarded-Host": host, "X-Ingress-Path": ingress}
+    if token:
+        headers["Cookie"] = f"ovis_token={token}"
+    try:
+        async with websockets.connect("ws://127.0.0.1:8099/services/ws?surface=web", additional_headers=headers) as ws:
+            frames = 0
+            try:
+                while True:
+                    await asyncio.wait_for(ws.recv(), timeout=8)
+                    frames += 1
+            except (asyncio.TimeoutError, websockets.ConnectionClosed):
+                pass
+            print(f"frames={frames}")
+    except websockets.InvalidStatus as error:
+        print(f"status={error.response.status_code}")
+
+asyncio.run(main())
+'
+ovis_ws() { printf '%s' "${OVIS_WS_PY}" | docker exec -i "$(ca_cname "$1")" python3 -I - "$2" "${OVIS_INGRESS}" "${OVIS_BROWSER_HOST}"; }
+
+scenario_ovis() {
+    local data opts token headers body asset cookie code want_csp got_csp pid core i env_out
+    data="${SCRATCH_DIR}/ovis/data"
+    mkdir -p "${data}"
+    opts="${data}/options.json"
+    write_options "${opts}"
+    start_ca ovis "${data}" "${opts}"
+    wait_ca ovis || return 0
+    if ovis_wait ovis; then pass "Ovis answers on 127.0.0.1:7317"; else
+        fail "Ovis did not answer within 90 s"
+        ca_logs ovis | tail -30
+        return 0
+    fi
+
+    # --- token: empty option -> generated, kept, private, never logged or leaked to other processes -----------------
+    assert_eq "an empty ovis_token generates /data/.ovis-token (mode 600)" "$(ca_exec ovis stat -c %a /data/.ovis-token)" "600"
+    token="$(ca_exec ovis cat /data/.ovis-token)"
+    assert_match "the generated token is long and alphanumeric" "${token}" '^[A-Za-z0-9]{24,}$'
+    if ca_logs ovis | grep -qF "${token}"; then fail "the Ovis token appears in the container log"; else pass "the Ovis token is not in the container log"; fi
+    pid="$(ovis_pid ovis)"
+    assert_ok "the Ovis process has OVIS_TOKEN set to the token" ca_env_has ovis "${pid}" "OVIS_TOKEN=${token}"
+    env_out="$(ca_environ ovis "${pid}")"
+    for i in "PORT=7317" "HOST=127.0.0.1" "OVIS_STATE_DIR=/data/.ovis" "OVIS_RUNTIME=herdr-core" "OVIS_HC_BIN=/usr/local/bin/hc" \
+        "OVIS_TELEMETRY=0" "HC_SOCKET=/run/hc/core.sock"; do
+        if grep -qxF "${i}" <<<"${env_out}"; then pass "the Ovis environment has ${i}"; else fail "the Ovis environment lacks ${i}"; fi
+    done
+    for i in ttyd sshd nginx; do
+        if [[ -n "$(ca_pid ovis "${i}")" ]] && ca_environ ovis "$(ca_pid ovis "${i}")" | grep -q '^OVIS_TOKEN='; then
+            fail "the Ovis token leaked into the environment of ${i}"
+        else
+            pass "${i} does not carry the Ovis token"
+        fi
+    done
+    if ca_exec ovis grep -rqF "${token}" /etc/profile.d /data/.config 2>/dev/null; then fail "the Ovis token is written to a profile or config file"; else pass "the Ovis token is not in the profile files or /data/.config"; fi
+    assert_ok "Ovis state lives below /data/.ovis" ca_exec ovis test -d /data/.ovis
+    # Localhost only: the container's own address must refuse the port.
+    # shellcheck disable=SC2016
+    if ca_exec ovis sh -c 'curl -sS --max-time 3 "http://$(hostname -i | cut -d" " -f1):7317/api/health" >/dev/null 2>&1'; then
+        fail "Ovis is reachable on the container address (must bind 127.0.0.1)"
+    else
+        pass "Ovis does not listen on the container address"
+    fi
+
+    # --- nginx: prefix handling, shell, assets --------------------------------------------------------------------
+    headers="$(ovis_curl ovis -D - -o /dev/null "http://127.0.0.1:8099/services")"
+    assert_match "/services redirects to /services/ with a relative Location" "${headers}" 'HTTP/1.1 301.*[Ll]ocation: services/'
+    body="$(ovis_curl ovis -H "X-Ingress-Path: ${OVIS_INGRESS}" -H "X-Forwarded-Host: ${OVIS_BROWSER_HOST}" "http://127.0.0.1:8099/services/")"
+    assert_match "the shell carries <base href> below the ingress path" "${body}" "<base href=\"${OVIS_INGRESS}/services/\""
+    assert_match "the shell is Ovis' index.html (module script, relative assets)" "${body}" 'src="\./assets/[^"]+\.js"'
+    body="$(ovis_curl ovis "http://127.0.0.1:8099/services/")"
+    assert_match "without an ingress header the base is /services/" "${body}" '<base href="/services/"'
+    body="$(ovis_curl ovis -H 'X-Ingress-Path: /x"><script>alert(1)</script>' "http://127.0.0.1:8099/services/")"
+    if grep -qF '<script>alert' <<<"${body}"; then fail "a forged X-Ingress-Path reached the page"; else pass "a forged X-Ingress-Path does not reach the page"; fi
+    assert_match "a forged X-Ingress-Path falls back to base /" "${body}" '<base href="/" />'
+    body="$(ovis_curl ovis -H 'X-Forwarded-Prefix: /evil' "http://127.0.0.1:8099/services/")"
+    assert_match "a client's X-Forwarded-Prefix is dropped by nginx" "${body}" '<base href="/services/"'
+    asset="$(grep -oE 'src="\./assets/[^"]+\.js"' <<<"${body}" | head -n 1 | sed -E 's/^src="\.\/(.*)"$/\1/')"
+    assert_eq "an asset is served through the stripped prefix" \
+        "$(ovis_curl ovis -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:8099/services/${asset}" | cut -d';' -f1)" \
+        "200 text/javascript"
+    assert_eq "the manifest names the prefix" \
+        "$(ovis_curl ovis -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/manifest.webmanifest" | jq -r '.scope')" \
+        "${OVIS_INGRESS}/services/"
+    # The page may be framed by the add-on page: same directives as Ovis' own policy, only frame-ancestors differs.
+    got_csp="$(ovis_curl ovis -D - -o /dev/null "http://127.0.0.1:8099/services/" | tr -d '\r' | grep -i '^content-security-policy:')"
+    assert_eq "exactly one Content-Security-Policy header" "$(grep -ci '^content-security-policy:' <<<"${got_csp}")" "1"
+    # shellcheck disable=SC2016
+    want_csp="$(ca_exec ovis bun --no-env-file -e 'import { CSP_DIRECTIVES } from "/opt/ovis/shared/web-policy.ts"; console.log(CSP_DIRECTIVES.join("; "))' | sed "s/frame-ancestors 'none'/frame-ancestors 'self'/")"
+    assert_eq "the CSP equals Ovis' directives with frame-ancestors 'self'" "${got_csp#*: }" "${want_csp}"
+
+    # --- auth: token required, cookie scoped to the prefix, same-origin check -----------------------------------
+    assert_eq "the API refuses an anonymous caller" \
+        "$(ovis_curl ovis -o /dev/null -w '%{http_code}' -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/api/session")" "401"
+    json_check "/api/health tells an anonymous caller that a token is required" \
+        "$(ovis_curl ovis -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/api/health")" '.auth.required == true and .auth.authenticated == false'
+    code="$(ovis_curl ovis -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "Origin: http://${OVIS_BROWSER_HOST}" \
+        -H "X-Forwarded-Host: ${OVIS_BROWSER_HOST}" -H "X-Ingress-Path: ${OVIS_INGRESS}" -d '{"token":"wrong"}' "http://127.0.0.1:8099/services/api/auth")"
+    assert_eq "a wrong token is refused" "${code}" "401"
+    code="$(ovis_curl ovis -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "Origin: http://evil.example" \
+        -H "X-Forwarded-Host: ${OVIS_BROWSER_HOST}" -H "X-Ingress-Path: ${OVIS_INGRESS}" -d "{\"token\":\"${token}\"}" "http://127.0.0.1:8099/services/api/auth")"
+    assert_eq "a sign-in from a foreign Origin is refused (same-origin check)" "${code}" "403"
+    headers="$(ovis_curl ovis -D - -o /dev/null -X POST -H 'Content-Type: application/json' -H "Origin: http://${OVIS_BROWSER_HOST}" \
+        -H "X-Forwarded-Host: ${OVIS_BROWSER_HOST}" -H "X-Ingress-Path: ${OVIS_INGRESS}" -d "{\"token\":\"${token}\"}" "http://127.0.0.1:8099/services/api/auth" | tr -d '\r')"
+    assert_match "the right token signs in (the browser's host reaches Ovis through nginx)" "${headers}" '^HTTP/1.1 204'
+    cookie="$(sed -nE 's/^[Ss]et-[Cc]ookie: (ovis_token=[^;]+);.*/\1/p' <<<"${headers}" | head -n 1)"
+    assert_match "the session cookie is scoped to the ingress path below /services/" "${headers}" "[Ss]et-[Cc]ookie: ovis_token=[^;]+; .*Path=${OVIS_INGRESS}/services/"
+    assert_ok "the session cookie is HttpOnly" grep -qiE '^set-cookie: ovis_token=.*; HttpOnly' <<<"${headers}"
+    json_check "/api/health with the cookie is authenticated" \
+        "$(ovis_curl ovis -H "Cookie: ${cookie}" -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/api/health")" '.auth.authenticated == true'
+    code="$(ovis_curl ovis -o /dev/null -w '%{http_code}' -H "Cookie: ${cookie}" -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/api/session")"
+    assert_eq "the session API answers with the cookie" "${code}" "200"
+    json_check "the session lists the hc terminal main (cwd /homeassistant)" \
+        "$(ovis_curl ovis -H "Cookie: ${cookie}" -H "X-Ingress-Path: ${OVIS_INGRESS}" "http://127.0.0.1:8099/services/api/session")" \
+        '[.snapshot.panes[] | select(.label == "main" and .cwd == "/homeassistant")] | length == 1'
+
+    # --- WebSocket through nginx ---------------------------------------------------------------------------------
+    body="$(ovis_ws ovis "${token}")"
+    if [[ "${body}" =~ ^frames=([0-9]+)$ && "${BASH_REMATCH[1]}" -gt 0 ]]; then pass "the WebSocket delivers frames through nginx (${body})"; else fail "the WebSocket did not work (${body})"; fi
+    body="$(ovis_ws ovis "")"
+    assert_eq "the WebSocket without the cookie is refused" "${body}" "status=401"
+
+    # --- hc core: environment intact with Ovis running ------------------------------------------------------------
+    core="$(hc_core_pid ovis)"
+    assert_ok "the hc core carries the add-on marker" ca_env_has ovis "${core}" CODING_ASSISTANTS_HC_CORE=1
+    if ca_environ ovis "${core}" | grep -q '^OVIS_'; then fail "the hc core environment carries an OVIS_ variable"; else pass "the hc core environment carries no OVIS_ variable (the token stays in Ovis)"; fi
+    assert_ok "the hc core has the add-on tokens (HA_TOKEN)" ca_env_has ovis "${core}" HA_TOKEN=verify-ha-token
+    ca_exec ovis pkill -9 -f '^/usr/local/bin/herdr-core'
+    if hc_wait_core ovis "${core}"; then
+        pass "the core is replaced after kill -9 while Ovis runs"
+        # Ovis may have reconnected first; either way the replacement must carry the marker (the watchdog replaces a core without it).
+        for i in $(seq 1 40); do
+            core="$(hc_core_pid ovis)"
+            [[ -n "${core}" ]] && ca_env_has ovis "${core}" CODING_ASSISTANTS_HC_CORE=1 && break
+            sleep 1
+        done
+        assert_ok "the replacement core carries the add-on marker (no core started by Ovis survives)" \
+            ca_env_has ovis "${core}" CODING_ASSISTANTS_HC_CORE=1
+    else
+        fail "no replacement core within 30 s after kill -9"
+    fi
+    assert_eq "Ovis survived the core restart (same process)" "$(ovis_pid ovis)" "${pid}"
+
+    # --- explicit token option wins; nothing is generated ---------------------------------------------------------
+    data="${SCRATCH_DIR}/ovis-opt/data"
+    mkdir -p "${data}"
+    opts="${data}/options.json"
+    write_options "${opts}" '.ovis_token="verify-ovis-token-0123456789"'
+    start_ca ovis-opt "${data}" "${opts}"
+    wait_ca ovis-opt || return 0
+    if ovis_wait ovis-opt; then pass "Ovis answers with an explicit ovis_token"; else fail "Ovis did not answer with an explicit ovis_token"; return 0; fi
+    assert_fail "no /data/.ovis-token is generated when the option is set" ca_exec ovis-opt test -e /data/.ovis-token
+    code="$(ovis_curl ovis-opt -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "Origin: http://${OVIS_BROWSER_HOST}" \
+        -H "X-Forwarded-Host: ${OVIS_BROWSER_HOST}" -d '{"token":"verify-ovis-token-0123456789"}' "http://127.0.0.1:8099/services/api/auth")"
+    assert_eq "the configured token signs in" "${code}" "204"
+    if ca_logs ovis-opt | grep -qF 'verify-ovis-token-0123456789'; then fail "the configured Ovis token appears in the container log"; else pass "the configured Ovis token is not in the container log"; fi
+}
+
 yaml_list_has() {
     awk -v key="$2" '
         $0 ~ "^" key ":" { in_list = 1; next }
@@ -1442,7 +1642,13 @@ scenario_docs() {
         assert_fail "Dockerfile and build.yaml no longer carry ${item}" grep -qE -- "${item}" "${ADDON_DIR}/Dockerfile" "${ADDON_DIR}/build.yaml"
     done
     assert_fail "config.yaml no longer declares herdr_web_password" grep -q 'herdr_web_password' "${ADDON_DIR}/config.yaml"
-    assert_fail "nginx.conf no longer routes /services/" grep -q 'services' "${ADDON_DIR}/nginx.conf"
+    assert_ok "config.yaml declares ovis_token" grep -qE '^  ovis_token: password\?$' "${ADDON_DIR}/config.yaml"
+    assert_ok "nginx.conf routes /services/ to Ovis on 127.0.0.1:7317 (prefix stripped)" \
+        grep -qF 'proxy_pass http://127.0.0.1:7317/;' "${ADDON_DIR}/nginx.conf"
+    # shellcheck disable=SC2016
+    assert_ok "nginx.conf passes the ingress path below /services" \
+        grep -qF 'proxy_set_header X-Ingress-Path "$http_x_ingress_path/services";' "${ADDON_DIR}/nginx.conf"
+    assert_ok "the Dockerfile pins Ovis by a full commit" grep -qE '^ARG OVIS_REF=[0-9a-f]{40}$' "${ADDON_DIR}/Dockerfile"
     assert_fail "the subpath patch is deleted" test -e "${ADDON_DIR}/patches/herdr-web-service-subpath.patch"
 
     # No mention of the previous multiplexer outside the migration section (CHANGELOG history is excluded on purpose).
