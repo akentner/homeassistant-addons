@@ -240,6 +240,32 @@ RUN curl -fsSL https://bun.sh/install | bash \
     && ln -sf /root/.bun/bin/bun /usr/local/bin/bun \
     && ln -sf /root/.bun/bin/bun /usr/local/bin/bunx
 
+# Ovis — web UI for the hc terminals and agents, served below the Home Assistant ingress path by nginx (/services/).
+# Upstream (devswha/ovis) cannot run below a prefix yet; this is the fork akentner/ovis, branch feat/base-path (relative
+# build, `<base href>` from the X-Ingress-Path header). Pinned by the full commit, no tag exists and no GitHub API call
+# is made: the commit is fetched directly (git init / fetch --depth 1 / checkout --detach) and asserted with rev-parse.
+# The ARG default is mirrored 1:1 in build.yaml (verify scenario `drift`). Return to an upstream release once the base
+# path lands there (issue devswha/ovis#5316). Built with Bun (already installed above): dev dependencies only for the
+# Vite build, then a production-only install; the Bun cache, .git and everything the server does not read at runtime
+# (docs, sites, the desktop/phone apps, the Rust crates) are removed in the same layer. server/ and shared/ import a few
+# files from scripts/, src/, skills/ and integrations/, so those stay.
+ARG OVIS_REF=628a60d8974875fb10bcf2e22891524d48a41653
+# hadolint ignore=DL3003
+RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
+    && mkdir -p /opt/ovis && cd /opt/ovis \
+    && git init -q . \
+    && git remote add origin https://github.com/akentner/ovis.git \
+    && git fetch -q --depth 1 origin "${OVIS_REF}" \
+    && git checkout -q --detach FETCH_HEAD \
+    && [ "$(git rev-parse HEAD)" = "${OVIS_REF}" ] \
+    && bun install --frozen-lockfile \
+    && bun --bun vite build \
+    && test -f dist/index.html \
+    && rm -rf node_modules \
+    && bun install --frozen-lockfile --production \
+    && rm -rf .git docs site ovis-site crates push-relay app patches /tmp/bun-cache /root/.bun/install/cache \
+    && test -f server/index.ts
+
 # graphify — knowledge graph skill for AI coding assistants
 RUN uv tool install graphifyy
 
