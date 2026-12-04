@@ -787,6 +787,41 @@ bashio::log.info "Starting opencode server on port 4096 (basic auth, user openco
 OPENCODE_PASSWORD="${OC_PASSWORD}" opencode serve --port 4096 --hostname 0.0.0.0 &
 unset OC_PASSWORD
 
+# Start Ovis -- the web UI for the hc terminals and agents (fork akentner/ovis, base path support), bound to localhost;
+# nginx proxies /services/ to it and strips the prefix (the ingress path arrives in X-Ingress-Path).
+# Started HERE, after the hc core, on purpose: Ovis talks to the core through `hc connect`, and hc starts a missing core
+# with the CALLER's environment. HC_SOCKET (exported above) pins the add-on's core socket; if the core is down while
+# Ovis connects, the core Ovis starts has no CODING_ASSISTANTS_HC_CORE marker and the watchdog above replaces it.
+# Ovis drops its own OVIS_* settings (the token) from the environment it hands to hc, so the token never reaches a core.
+# Token: the option ovis_token, else a generated one kept in /data/.ovis-token (mode 600; read it with `cat`). Never
+# empty: nginx is a loopback client to Ovis, and a token-less Ovis lets a loopback client in without a login, i.e. every
+# container on the Supervisor network that reaches port 8099. The token goes to the Ovis process only, never exported to
+# the shells, written to the profile files or logged. State lives in /data/.ovis. Telemetry off. `server/index.ts` runs
+# directly (no supervisor, so no self-update); --no-env-file keeps Bun from loading a .env of the working directory.
+OVIS_TOKEN_VALUE=$(bashio::config 'ovis_token') || OVIS_TOKEN_VALUE=""
+if [[ -z "${OVIS_TOKEN_VALUE}" || "${OVIS_TOKEN_VALUE}" == "null" ]]; then
+    if [[ ! -s /data/.ovis-token ]]; then
+        (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > /data/.ovis-token)
+    fi
+    OVIS_TOKEN_VALUE=$(cat /data/.ovis-token)
+fi
+mkdir -p /data/.ovis
+bashio::log.info "Starting Ovis on port 7317 (localhost, served at /services/)..."
+(
+    cd /opt/ovis || exit 1
+    while true; do
+        OVIS_TOKEN="${OVIS_TOKEN_VALUE}" \
+            PORT=7317 HOST=127.0.0.1 \
+            OVIS_STATE_DIR=/data/.ovis \
+            OVIS_RUNTIME=herdr-core OVIS_HC_BIN=/usr/local/bin/hc \
+            OVIS_TELEMETRY=0 \
+            bun --no-env-file server/index.ts
+        bashio::log.warning "Ovis stopped (exit $?), restarting in 5 s"
+        sleep 5
+    done
+) &
+unset OVIS_TOKEN_VALUE
+
 # Start ttyd — web terminal, bound to localhost (nginx proxies /terminal/)
 bashio::log.info "Starting web terminal on port 7681 (localhost)..."
 ttyd \

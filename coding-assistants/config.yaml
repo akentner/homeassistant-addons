@@ -83,6 +83,7 @@ schema:
   anthropic_api_key: password?
   openai_api_key: password?
   opencode_password: password?
+  ovis_token: password?
   zigbee2mqtt:
     enabled: bool?
     mqtt_broker_url: str?
