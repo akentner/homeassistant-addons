@@ -20,6 +20,11 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 - hc-tui uses its own defaults (prefix `ctrl+b`); the add-on no longer ships a herdr configuration. Backup excludes now
   cover `.local/state/herdr-core/`.
 
+### Fixed
+
+- `/data/.codex` (Codex login token) is private (mode 700) again after every start: the merge of a leftover
+  `/root/.codex` copied that directory's mode 755 onto it, undoing the earlier `chmod`.
+
 ### Removed
 
 - The herdr plugins `herdr-subagent-watch` and `herdr-claude-limits` (`/opt/herdr-plugins`).

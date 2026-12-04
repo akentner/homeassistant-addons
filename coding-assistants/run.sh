@@ -110,7 +110,6 @@ ln -s /data/.claude.json /root/.claude.json
 # the directory is private. Exported for every shell further below. Login: `codex login --device-auth`.
 export CODEX_HOME="/data/.codex"
 mkdir -p "${CODEX_HOME}"
-chmod 700 "${CODEX_HOME}"
 # Processes started without CODEX_HOME (e.g. a non-interactive SSH command: root's login shell is bash and does not
 # read /etc/profile.d there) fall back to $HOME/.codex. /root is part of the ephemeral container layer, so auth and
 # sessions written there are lost on restart: route it to /data like /root/.claude. A real directory left over from
@@ -118,6 +117,8 @@ chmod 700 "${CODEX_HOME}"
 if [[ -d /root/.codex && ! -L /root/.codex ]]; then
     cp -an /root/.codex/. "${CODEX_HOME}/" || bashio::log.warning "Could not merge /root/.codex into ${CODEX_HOME}"
 fi
+# After the merge: `cp -a SRC/. DST/` also copies the mode of SRC onto DST (755 from the image's /root/.codex).
+chmod 700 "${CODEX_HOME}"
 rm -rf /root/.codex
 ln -s "${CODEX_HOME}" /root/.codex
 
