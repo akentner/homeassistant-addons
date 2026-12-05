@@ -1,7 +1,7 @@
 ---
 status: done
 addon: litellm
-version: 1.112.1-1
+version: 1.112.2-1
 ---
 
 # Summary: litellm `env.*[].value` as password fields
@@ -12,8 +12,8 @@ version: 1.112.1-1
   `password`. `env.postgres[].value` unchanged (scope decision: mostly plain values). `name` regex and defaults
   unchanged.
 - `litellm/DOCS.md`: documented the masked `value` fields.
-- `litellm/CHANGELOG.md`: `## 1.112.1-1` entry (Security, Breaking: UI masks all values of both lists).
-- Version via `make update-version ADDON=litellm VERSION=1.112.1-1` (config `1.112.1-1`, build/README unchanged).
+- `litellm/CHANGELOG.md`: `## 1.112.2-1` entry (Security, Breaking: UI masks all values of both lists).
+- Version via `make update-version ADDON=litellm VERSION=1.112.2-1` (config `1.112.2-1`; rebased onto main 1.112.2-0).
 
 ## Review result (task 1 / 4)
 

@@ -1,4 +1,4 @@
-## 1.112.1-1
+## 1.112.2-1
 
 - **Security:** `env.litellm[].value` and `env.valkey[].value` are now `password` fields and are no longer returned in
   plain text by the Supervisor API.
