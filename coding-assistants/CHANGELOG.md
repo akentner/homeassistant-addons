@@ -7,6 +7,8 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-16] - 2026-12-05
+
 ### Fixed
 
 - **SSH sessions find the hc core socket.** `sshd_config` now sets `HC_SOCKET=/run/hc/core.sock` next to
