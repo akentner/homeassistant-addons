@@ -83,8 +83,8 @@ RUN chmod +x \
     /usr/local/bin/git-submodule-changes
 
 # Home Assistant CLI — uses $SUPERVISOR_TOKEN injected by HA supervisor
-ARG HA_CLI_VERSION=6.0.0
-ARG HA_CLI_SHA256_X86_64=faab39046723cb68d43e9d5c8ac5a2cf105f3ecb3f5c8a01c0999c2699c56489
+ARG HA_CLI_VERSION=6.1.1
+ARG HA_CLI_SHA256_X86_64=15abe91b943025a0625e2d1cef3b38d04249e4d27dc00a315db3098c05f9533e
 RUN curl -fsSL "https://github.com/home-assistant/cli/releases/download/${HA_CLI_VERSION}/ha_amd64" -o /usr/local/bin/ha \
     && echo "${HA_CLI_SHA256_X86_64}  /usr/local/bin/ha" | sha256sum -c - \
     && chmod +x /usr/local/bin/ha
@@ -210,8 +210,8 @@ RUN curl -fsSL \
     && rm /tmp/yazi.zip
 
 # atuin — shell history with TUI search; glibc release requires GLIBC_2.39 (Bookworm has 2.36), use musl build
-ARG ATUIN_VERSION=18.25.1
-ARG ATUIN_SHA256_X86_64=f2bc97588d5aa91f49b992298544e13776df044cb4baf606875c7cc8444e9e00
+ARG ATUIN_VERSION=18.26.0
+ARG ATUIN_SHA256_X86_64=3a5dfc6c8d627c3e21721c68f4705c6c50c579b6df5ca7c833d22b72a0e41c1f
 RUN mkdir -p /tmp/atuin \
     && curl -fsSL \
         "https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/atuin-x86_64-unknown-linux-musl.tar.gz" \
