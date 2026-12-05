@@ -40,12 +40,9 @@ def update_config_yaml(addon_dir: Path, new_version: str, dry_run: bool = False)
         with open(config_file, 'r') as f:
             content = f.read()
 
-        # Pattern: version: "X.Y.Z.N" (stable) or "X.Y.Z-{alpha|beta|rc}N" (pre-release).
-        # The last alternative is the old dash counter X.Y.Z-N. TRANSITION-LEGACY: it is read-side only
-        # (so the tool can find an old file and rewrite it), never written, never accepted as input, and
-        # is removed by the conversion commit.
+        # Pattern: version: "X.Y.Z.N" (stable) or "X.Y.Z-{alpha|beta|rc}N" (pre-release)
         pattern = (r'^(\s*version:\s*["\'])([0-9]+\.[0-9]+\.[0-9]+'
-                   r'(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+|-[0-9]+))(["\'].*?)$')
+                   r'(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+))(["\'].*?)$')
         match = re.search(pattern, content, flags=re.MULTILINE)
 
         if not match:

@@ -4,6 +4,14 @@ All notable changes to the **Admin UI Blueprint** add-on are documented in this 
 [Keep a Changelog](https://keepachangelog.com/). This is our own code without an upstream project: the version is bumped
 manually with `make update-version`.
 
+## [0.4.0.1] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`0.4.0-0` → `0.4.0.1`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
+
 ## [0.4.0-0] - 2026-11-18
 
 ### Added

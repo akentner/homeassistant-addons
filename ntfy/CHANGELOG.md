@@ -179,7 +179,16 @@ visitors sooner.
 
 All notable changes to the **ntfy** add-on are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/). The add-on version follows upstream ntfy; a change that only touches
-the add-on (GUI, options, docs) bumps the subpatch (`-N`).
+the add-on (GUI, options, docs) bumps the subpatch (the fourth part, `.N`).
+
+## [2.38.3.1] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`2.38.3-0` → `2.38.3.1`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change. The GUI top bar now shows the full add-on version with a v prefix (for example
+  `v2.38.3.1`), so two add-on builds of the same ntfy version are distinguishable.
 
 ## [2.38.1-1] - 2026-11-18
 

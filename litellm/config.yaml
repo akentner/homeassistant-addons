@@ -1,6 +1,6 @@
 name: "LiteLLM"
 description: "OpenAI-compatible API gateway with bundled PostgreSQL — virtual keys, spend tracking, model routing."
-version: "1.112.2-1"
+version: "1.112.2.2"
 homeassistant: "2026.7.1"
 slug: "litellm"
 init: false

@@ -40,10 +40,7 @@ validate_addon() {
     echo "   build.yaml:  $BUILD_VERSION"
 
     # Detect format and validate
-    # TRANSITION-LEGACY: the old dash counter X.Y.Z-N is accepted as a stable shape only until the
-    # conversion commit; it is removed there.
-    if [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)$ ]] \
-        || [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)$ ]]; then
+    if [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
         # Stable: X.Y.Z.N
         local CONFIG_BASE="${BASH_REMATCH[1]}"
 

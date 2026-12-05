@@ -1,11 +1,19 @@
 # Changelog
 
 All notable changes to the **Coding Assistants** add-on are documented in this file. The format loosely follows
-[Keep a Changelog](https://keepachangelog.com/), and this add-on uses SemVer with add-on subpatch versions (`X.Y.Z-N`).
+[Keep a Changelog](https://keepachangelog.com/), and this add-on uses SemVer with add-on subpatch versions (`X.Y.Z.N`).
 
 This add-on has no upstream — every entry below is hand-written by the maintainers.
 
 ## [Unreleased]
+
+## [1.3.3.20] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`1.3.3-19` → `1.3.3.20`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
 
 ## [1.3.3-19] - 2026-12-05
 

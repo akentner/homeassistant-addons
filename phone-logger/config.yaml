@@ -1,6 +1,6 @@
 name: "Phone Logger"
 description: "Phone logging and adapter integration for Home Assistant. Based on https://github.com/akentner/phone-logger."
-version: "1.0.6-2"
+version: "1.0.6.3"
 homeassistant: "2026.7.1"
 slug: "phone-logger"
 init: false
