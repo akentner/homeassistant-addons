@@ -37,9 +37,16 @@ Color theme for the web terminal. Options:
 - `tomorrow-night`
 - `zenburn`
 
+### `ha_url` and `ha_token`
+
+`ha_url` (default `http://homeassistant:8123`) and `ha_token` (a Home Assistant long-lived access token) are exported as
+`HA_URL` and `HA_TOKEN` for `ha-api` and `ha-ws`. `ha_token` is a password field: masked in the UI and not returned in
+plain text by the Supervisor API.
+
 ### `env_vars`
 
 Environment variables injected into every session (SSH and web terminal). Use this for API keys and tool configuration.
+`value` is a password field: masked in the UI and not returned in plain text by the Supervisor API.
 
 ```yaml
 env_vars:
@@ -209,7 +216,7 @@ mcp_servers:
 | `name`    | yes        | Unique server name (used as key in config files)       |
 | `type`    | yes        | `stdio` for local process, `http` for remote endpoint  |
 | `command` | stdio only | Executable to run                                      |
-| `url`     | http only  | Full URL including auth token if required              |
+| `url`     | http only  | Full URL including auth token (password field, masked) |
 | `env`     | no         | List of `{name, value}` env vars passed to the process |
 
 ## SSH Access
