@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-19] - 2026-12-05
+
+### Changed
+
+- ha CLI 6.0.0 → 6.1.1 and atuin 18.25.1 → 18.26.0 (SHA256 pins refreshed).
+
 ## [1.3.3-18] - 2026-12-05
 
 ### Changed
