@@ -1,3 +1,10 @@
+## 1.112.2-1
+
+- **Security:** `env.litellm[].value` and `env.valkey[].value` are now `password` fields and are no longer returned in
+  plain text by the Supervisor API.
+- **Breaking:** the UI now masks all `env.litellm` and `env.valkey` values, including non-secret ones such as
+  `LITELLM_LOG`. Stored values are unchanged, no migration needed; review them in YAML mode.
+
 ## Verify this release
 
 ```bash
