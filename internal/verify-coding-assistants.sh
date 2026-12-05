@@ -915,15 +915,15 @@ scenario_drift() {
         fail "build.yaml and the Dockerfile ARG defaults drifted: ${out}"
     fi
     local key
-    for key in HC_VERSION HC_SHA256_X86_64 HC_TUI_VERSION HC_TUI_SHA256_X86_64 \
+    for key in HC_VERSION HC_SHA256_X86_64 HC_SHA256_AARCH64 HC_TUI_VERSION HC_TUI_SHA256_X86_64 \
         CODEX_VERSION CODEX_SHA256_X86_64 CODEX_SHA256_AARCH64 YQ_VERSION YQ_SHA256_X86_64 \
         HA_CLI_VERSION TTYD_VERSION FFF_VERSION EZA_VERSION DELTA_VERSION DIFFTASTIC_VERSION YAZI_VERSION ATUIN_VERSION \
         TEALDEER_VERSION LAZYGIT_VERSION; do
         assert_eq "build.yaml carries the pin ${key}" \
             "$(build_yaml_args "${by}" | grep -c "^${key}"$'\t')" "1"
     done
-    assert_match "hc and hc-tui digests are 64-character hex SHA256 values" \
-        "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^HC(_TUI)?_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){2}$'
+    assert_match "hc (x86_64, aarch64) and hc-tui digests are 64-character hex SHA256 values" \
+        "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^HC(_TUI)?_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){3}$'
 
     assert_match "codex digests are 64-character hex SHA256 values" \
         "$(build_yaml_args "${by}" | awk -F'\t' '$1 ~ /^CODEX_SHA256_/ { print $2 }' | tr '\n' ' ')" '^([0-9a-f]{64} ){2}$'
