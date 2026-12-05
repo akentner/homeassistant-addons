@@ -97,26 +97,6 @@ RUN curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION
     && echo "${TTYD_SHA256_X86_64}  /usr/local/bin/ttyd" | sha256sum -c - \
     && chmod +x /usr/local/bin/ttyd
 
-# herdr-core (hc) — terminals for coding agents that outlive their viewers (static release binary, replaces herdr).
-# hc has no GitHub releases: the official archives live on releases.herdr.dev, which also serves a manifest.json with
-# the digest of every archive (`curl https://releases.herdr.dev/core/<version>/manifest.json`). The build fetches one
-# pinned archive, no manifest and no `latest`. As above, the ARG defaults are mirrored 1:1 in build.yaml (verify
-# scenario `drift`). The binary is installed as herdr-core with `hc` beside it, as the official installer does.
-# Licence texts (Apache-2.0) are kept next to the binary.
-ARG HC_VERSION=0.1.23
-ARG HC_SHA256_X86_64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
-RUN mkdir -p /tmp/hc /usr/share/doc/herdr-core \
-    && curl -fsSL \
-        "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-x86_64.tar.gz" \
-        -o /tmp/hc/hc.tar.gz \
-    && echo "${HC_SHA256_X86_64}  /tmp/hc/hc.tar.gz" | sha256sum -c - \
-    && tar xzf /tmp/hc/hc.tar.gz -C /tmp/hc \
-    && install -m 0755 /tmp/hc/herdr-core /usr/local/bin/herdr-core \
-    && ln -s herdr-core /usr/local/bin/hc \
-    && install -m 0644 /tmp/hc/LICENSE /tmp/hc/THIRD-PARTY-NOTICES /usr/share/doc/herdr-core/ \
-    && rm -rf /tmp/hc \
-    && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
-
 # hc-tui — terminal UI for herdr-core (spaces, tabs, panes); the entry point of the web terminal and of SSH logins
 # (via coding-assistants-attach). Static musl release binary, Apache-2.0. The digest is the GitHub release asset digest
 # of tag v<version> (also listed in the release's sha256sums.txt).
@@ -132,6 +112,34 @@ RUN mkdir -p /tmp/hc-tui /usr/share/doc/hc-tui \
     && install -m 0644 /tmp/hc-tui/LICENSE /tmp/hc-tui/NOTICE /usr/share/doc/hc-tui/ \
     && rm -rf /tmp/hc-tui \
     && [ "$(hc-tui --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1)" = "${HC_TUI_VERSION}" ]
+
+# herdr-core (hc) — terminals for coding agents that outlive their viewers (static-pie release binary, no libc
+# dependency; replaces herdr). Pinned, mirrored 1:1 in build.yaml (verify scenario `drift`). Not installed via the
+# upstream curl|sh installer. `hc` is a symlink to `herdr-core`. Licence texts (Apache-2.0) are kept next to the binary.
+# hc has no GitHub releases: Renovate reads the newest version from https://releases.herdr.dev/core/latest.json (custom
+# datasource `herdr-core`) and bumps HC_VERSION in build.yaml; on the Renovate PR refresh-pins.yml runs
+# internal/update-hc-pins.sh, which copies the version here and takes both digests from the version's manifest.json
+# (url + sha256 per platform). For a bump outside Renovate run that script by hand.
+ARG HC_VERSION=0.1.23
+ARG HC_SHA256_X86_64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+ARG HC_SHA256_AARCH64=7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
+RUN ARCH=$(uname -m) \
+    && case "${ARCH}" in \
+        x86_64) HC_SHA256="${HC_SHA256_X86_64}" ;; \
+        aarch64) HC_SHA256="${HC_SHA256_AARCH64}" ;; \
+        *) echo "hc: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
+    esac \
+    && mkdir -p /tmp/hc /usr/share/doc/herdr-core \
+    && curl -fsSL \
+        "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-${ARCH}.tar.gz" \
+        -o /tmp/hc/hc.tar.gz \
+    && echo "${HC_SHA256}  /tmp/hc/hc.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/hc/hc.tar.gz -C /tmp/hc \
+    && install -m 0755 /tmp/hc/herdr-core /usr/local/bin/herdr-core \
+    && ln -s herdr-core /usr/local/bin/hc \
+    && install -m 0644 /tmp/hc/LICENSE /tmp/hc/THIRD-PARTY-NOTICES /usr/share/doc/herdr-core/ \
+    && rm -rf /tmp/hc \
+    && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
 
 # fff-mcp — fast file search MCP server for AI agents (glibc build for Debian)
 ARG FFF_VERSION=0.11.0
@@ -179,8 +187,8 @@ RUN mkdir -p /tmp/eza \
     && rm -rf /tmp/eza
 
 # delta — git diff pager with syntax highlighting (glibc build)
-ARG DELTA_VERSION=0.21.2
-ARG DELTA_SHA256_X86_64=5d41046c4ada17e7d080e1e5dbbd46544146bb5597e2ab56881a8c594272cd06
+ARG DELTA_VERSION=0.23.0
+ARG DELTA_SHA256_X86_64=eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26
 RUN mkdir -p /tmp/delta \
     && curl -fsSL \
         "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
@@ -213,8 +221,8 @@ RUN curl -fsSL \
     && rm /tmp/yazi.zip
 
 # atuin — shell history with TUI search; glibc release requires GLIBC_2.39 (Bookworm has 2.36), use musl build
-ARG ATUIN_VERSION=18.25.0
-ARG ATUIN_SHA256_X86_64=9ebfb49d9f5cc5fb03588315f8f54277fe9e3648bd98de7666a350000670cd19
+ARG ATUIN_VERSION=18.25.1
+ARG ATUIN_SHA256_X86_64=f2bc97588d5aa91f49b992298544e13776df044cb4baf606875c7cc8444e9e00
 RUN mkdir -p /tmp/atuin \
     && curl -fsSL \
         "https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/atuin-x86_64-unknown-linux-musl.tar.gz" \
@@ -234,8 +242,8 @@ RUN curl -fsSL \
     && chmod +x /usr/local/bin/tldr
 
 # lazygit — Go binary, statically compiled, works everywhere
-ARG LAZYGIT_VERSION=0.66.3
-ARG LAZYGIT_SHA256_X86_64=0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b
+ARG LAZYGIT_VERSION=0.67.0
+ARG LAZYGIT_SHA256_X86_64=0347b058ceccd067f412e6db1a40217a4161fca53663183ffe34d0ac429a3f87
 RUN curl -fsSL \
         "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_x86_64.tar.gz" \
         -o /tmp/lazygit.tar.gz \
@@ -318,9 +326,9 @@ RUN npm install -g fx mcp-server-mysql \
 # rust-v<version>.
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
-ARG CODEX_VERSION=0.171.0
-ARG CODEX_SHA256_X86_64=8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3
-ARG CODEX_SHA256_AARCH64=d8c43bee6cf11b01eb18b95f4d7961092bc40228180808859e70dabb7784c1c9
+ARG CODEX_VERSION=0.173.0
+ARG CODEX_SHA256_X86_64=9ea3669c8878de6578d8ad86653362d9f06b2bc285247a15857a7f845ce13dec
+ARG CODEX_SHA256_AARCH64=607daed39194a57a0ce487e8dd201004c7648e2a07e7bda7d03a275f03e1a24c
 RUN ARCH=$(uname -m) \
     && case "${ARCH}" in \
         x86_64) CODEX_SHA256="${CODEX_SHA256_X86_64}" ;; \

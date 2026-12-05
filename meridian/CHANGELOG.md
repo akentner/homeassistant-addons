@@ -1,3 +1,83 @@
+## [1.97.0](https://github.com/rynfar/meridian/compare/meridian-v1.96.0...meridian-v1.97.0) (2026-12-03)
+
+### Features
+
+- **adapters:** add Zed adapter ([#1595](https://github.com/rynfar/meridian/issues/1595))
+  ([ad9d68a](https://github.com/rynfar/meridian/commit/ad9d68ac3a38d0d0ae8621f7ffd20db0e7695aa2))
+
+### Bug Fixes
+
+- **chatgpt:** normalize Responses stream labels ([#1629](https://github.com/rynfar/meridian/issues/1629))
+  ([abd7a57](https://github.com/rynfar/meridian/commit/abd7a573010d6d90338bc3c28dee1d765d83d724))
+- do not report failed auth checks as logout ([#1631](https://github.com/rynfar/meridian/issues/1631))
+  ([f223d1f](https://github.com/rynfar/meridian/commit/f223d1f0e8896631e0c4814401225669ab166561))
+- isolate unkeyed packed chat from resumable session mappings ([#1590](https://github.com/rynfar/meridian/issues/1590))
+  ([52d1d22](https://github.com/rynfar/meridian/commit/52d1d22dbc2d78ca9a7a490b440769056709c15c))
+- map Antigravity effort to discovered models ([#1563](https://github.com/rynfar/meridian/issues/1563))
+  ([463c584](https://github.com/rynfar/meridian/commit/463c584e22e0014873aa8b325eb9fe83aa098b4c))
+- **openai:** return a client error for malformed chat bodies ([#1640](https://github.com/rynfar/meridian/issues/1640))
+  ([ae94907](https://github.com/rynfar/meridian/commit/ae94907c4cbbf4898444eb7200e0093d724f7cce))
+- **pi:** warn when the server plugin is inactive ([#1643](https://github.com/rynfar/meridian/issues/1643))
+  ([eb791b2](https://github.com/rynfar/meridian/commit/eb791b24869a3e25f55e8ef7d7997840bf4e1d2f))
+- **responses:** reject invalid request shapes before dispatch ([#1639](https://github.com/rynfar/meridian/issues/1639))
+  ([6a97fc5](https://github.com/rynfar/meridian/commit/6a97fc54f09ac546c7eed4e00791a3a5ff13cc57))
+- return a client error for malformed responses json ([#1638](https://github.com/rynfar/meridian/issues/1638))
+  ([17d2525](https://github.com/rynfar/meridian/commit/17d252578173723a611dcad695e49f4094731cc7))
+- **session:** resume rewinds after a retained tool result ([#1646](https://github.com/rynfar/meridian/issues/1646))
+  ([faa9df1](https://github.com/rynfar/meridian/commit/faa9df1dacb1ddfef8ef371e4134896521c2dedb))
+- **session:** resume rewinds with split user turns ([#1645](https://github.com/rynfar/meridian/issues/1645))
+  ([ae6400f](https://github.com/rynfar/meridian/commit/ae6400fd2208fdfc6b842e8ef596fbf127ae5a8f))
+- **ui:** distinguish selected profiles from automatic routing ([#1641](https://github.com/rynfar/meridian/issues/1641))
+  ([849d17f](https://github.com/rynfar/meridian/commit/849d17fc11c520c79906394dbe16f592020ddf47))
+
+## [1.96.0](https://github.com/rynfar/meridian/compare/meridian-v1.95.1...meridian-v1.96.0) (2026-11-30)
+
+### Features
+
+- **antigravity:** size the context safety budget by model family
+  ([#1600](https://github.com/rynfar/meridian/issues/1600))
+  ([7e52145](https://github.com/rynfar/meridian/commit/7e521454f5027c3c1669f35fe4c00cfdff82e45c))
+
+### Bug Fixes
+
+- **antigravity:** deliver tool results above agy's 10 KB inline MCP limit through an allow-listed file
+  ([#1625](https://github.com/rynfar/meridian/issues/1625))
+  ([62dcea3](https://github.com/rynfar/meridian/commit/62dcea348b6bacde1250d59d67c7f500e92a4519))
+- **antigravity:** ignore boundary whitespace in assistant text when matching history
+  ([#1615](https://github.com/rynfar/meridian/issues/1615))
+  ([868b837](https://github.com/rynfar/meridian/commit/868b837215e035b8a169370aba6cb53ec6fe92d4))
+- **antigravity:** preserve context on resumed conversations ([#1628](https://github.com/rynfar/meridian/issues/1628))
+  ([38e7051](https://github.com/rynfar/meridian/commit/38e70510fc5b002460171f177024a9a0aa53f203))
+- **passthrough:** resume LiteLLM tool rounds with trailing reminders
+  ([#1627](https://github.com/rynfar/meridian/issues/1627))
+  ([8cf4078](https://github.com/rynfar/meridian/commit/8cf407825c0b091c649a336735c0e8a3dd089b5f))
+
+## [1.95.0](https://github.com/rynfar/meridian/compare/meridian-v1.94.0...meridian-v1.95.0) (2026-11-30)
+
+### Features
+
+- bound Antigravity warm context and cold replay ([#1567](https://github.com/rynfar/meridian/issues/1567))
+  ([54c352b](https://github.com/rynfar/meridian/commit/54c352b76a518305bf629146207fa2b66842a38b))
+- keep Claude accounts on Extra Usage behind those with plan allowance
+  ([#1550](https://github.com/rynfar/meridian/issues/1550))
+  ([2f3d27f](https://github.com/rynfar/meridian/commit/2f3d27f2b597d3e13ec55e3f2c1dbbf4c8eb55bc))
+- let a request choose five-minute prompt-cache entries ([#1579](https://github.com/rynfar/meridian/issues/1579))
+  ([cd37bba](https://github.com/rynfar/meridian/commit/cd37bba91f28ecbdf8f4765ec57a93ddd97c8932))
+
+### Bug Fixes
+
+- **antigravity:** pause model deadlines while waiting for client tools
+  ([#1560](https://github.com/rynfar/meridian/issues/1560))
+  ([23d5c9b](https://github.com/rynfar/meridian/commit/23d5c9bcee70b083cf7fd6088f19494ac57f8677))
+- **antigravity:** recover complete history after failed tool continuations
+  ([#1561](https://github.com/rynfar/meridian/issues/1561))
+  ([d065fb0](https://github.com/rynfar/meridian/commit/d065fb02cddddfe37d1d8582b449e4a83cd45f51))
+- normalize Anthropic requests for Antigravity ([#1562](https://github.com/rynfar/meridian/issues/1562))
+  ([8235f8c](https://github.com/rynfar/meridian/commit/8235f8cc8db8b3e1ece13870e0a7ce5b591af480))
+- **session:** keep a proxy's transcript bookkeeping in the store it was created for
+  ([#1599](https://github.com/rynfar/meridian/issues/1599))
+  ([b051e2d](https://github.com/rynfar/meridian/commit/b051e2dcdb50d28c9cf7998c0c5e61241f9faafa))
+
 ## [1.94.0](https://github.com/rynfar/meridian/compare/meridian-v1.93.0...meridian-v1.94.0) (2026-11-22)
 
 ### Features

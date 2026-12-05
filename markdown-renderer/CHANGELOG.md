@@ -1,3 +1,8 @@
+## Add-on Changes
+
+- Requires Supervisor >= 2026.07.1
+- Map type `config` replaced by `homeassistant_config` (still mounted read-write at `/config`)
+
 ## Bug Fixes
 
 - enhancement of isExternal ([#2093](https://github.com/docsifyjs/docsify/issues/2093))

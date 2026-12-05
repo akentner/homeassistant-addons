@@ -15,6 +15,7 @@ ADDON="coding-assistants"
 
 internal/update-tool-pins.sh
 internal/update-codex-pins.sh
+internal/update-hc-pins.sh
 internal/verify-coding-assistants.sh drift
 
 # Pairs "KEY old new" for every *_VERSION arg of build.yaml that differs from BASE_REF (VERSION itself excluded)
