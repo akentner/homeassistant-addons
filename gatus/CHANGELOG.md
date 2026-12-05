@@ -70,5 +70,6 @@ Assistant schema, ingress wiring, packaging) are tracked in the "Add-on" section
 ### [Unreleased]
 
 - Use the `app_config` map type instead of `addon_config`; requires Supervisor >= 2026.07.1.
+- Build stage: `alpine:3.20` -> `alpine:3.25` for the gatus-cli download stage (no runtime image change).
 
 [Unreleased]: https://github.com/akentner/homeassistant-addons/compare/gatus/v5.36.0...HEAD

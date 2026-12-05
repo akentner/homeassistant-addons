@@ -33,7 +33,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 # Stage 2: OpenTofu download — pinned version + upstream SHA256 verification. Kept in its own
 # alpine stage so curl/unzip never land in the runtime image (mirror gatus/Dockerfile stage 2).
-FROM alpine:3.22 AS tofu
+FROM alpine:3.25 AS tofu
 
 ARG TOFU_VERSION
 
