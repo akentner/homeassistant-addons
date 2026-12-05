@@ -19,7 +19,7 @@ class BuildMetadataTests(unittest.TestCase):
             (addon / "build.yaml").write_text(
                 'build_from:\n  # amd64: "wrong-image"\n  amd64: "example/base:stable"\n'
                 'args:\n  VERSION: "1.2.3"\n  OPENCODE_VERSION: "2.2.6"\n'
-                '  CODEX_VERSION: "0.167.0"\n  HERDR_VERSION: "0.9.3"\n'
+                '  CODEX_VERSION: "0.167.0"\n  HC_VERSION: "0.1.23"\n'
             )
             (addon / "config.yaml").write_text('version: "1.2.3-4"\n')
             subprocess.run(["git", "init", "-q", str(root)], check=True)

@@ -15,7 +15,7 @@ const { html, render } = await import(new URL("vendor/admin-ui/ui.mjs", STATIC))
 const { setLang } = await import(new URL("vendor/admin-ui/i18n.mjs", STATIC));
 const { App, infoPath } = await import(new URL("app.mjs", STATIC));
 const byId = (root, id) => findAll(root, n => prop(n, "id") === id)[0];
-const versions = { addon: "1.3.1-0", claude: "2.0.0", herdr: "0.9.3", opencode: "2.2.6", codex: "0.167.0" };
+const versions = { addon: "1.3.1-0", claude: "2.0.0", hc: "0.1.23", hc_tui: "0.1.27", opencode: "2.2.6", codex: "0.167.0" };
 
 async function mount(props = {}) {
   location.hash = "";
@@ -58,23 +58,17 @@ test("uses the shared topbar and starts HA enhancement and terminal helpers once
   assert.ok(state.events.includes("terminal.dispose"));
 });
 
-test("navigation lazy-loads Services and preserves both iframe instances across routes and languages", async () => {
+test("navigation preserves the terminal iframe instance across routes and languages", async () => {
   const state = await mount();
   try {
     const terminal = byId(state.root, "frameTerminal");
-    const services = byId(state.root, "frameServices");
-    assert.ok(!prop(services, "src"));
-    await navigate("services");
-    assert.equal(prop(services, "src"), "./services/");
-    assert.equal(String(prop(terminal, "hidden")), "true");
     await navigate("info");
+    assert.equal(String(prop(terminal, "hidden")), "true");
     setLang("de");
     await settle();
         assert.ok(state.root.textContent.includes("Versionen"));
     await navigate("terminal");
     assert.equal(byId(state.root, "frameTerminal"), terminal);
-    assert.equal(byId(state.root, "frameServices"), services);
-    assert.equal(prop(services, "src"), "./services/");
     assert.equal(prop(terminal, "src"), "./terminal/");
     assert.notEqual(String(prop(terminal, "hidden")), "true");
     assert.equal(state.events.filter(x => x === "terminal.setup").length, 1);
@@ -86,7 +80,8 @@ test("the legacy Info entry shows version rows; untrusted version values remain 
   const state = await mount({ initialView: "info", fetchVersions: async () => ({ ...versions, claude: hostile }) });
   try {
     assert.equal(byId(state.root, "v-claude").textContent, hostile);
-    assert.equal(byId(state.root, "v-herdr").textContent, versions.herdr);
+    assert.equal(byId(state.root, "v-hc").textContent, versions.hc);
+    assert.equal(byId(state.root, "v-hc_tui").textContent, versions.hc_tui);
     assert.equal(byId(state.root, "v-codex").textContent, versions.codex);
     assert.equal(findAll(state.root, n => prop(n, "src") === "x").length, 0);
     assert.ok(findAll(state.root, n => n.localName === "th").every(n => prop(n, "scope") === "row"));

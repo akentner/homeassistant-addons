@@ -1,14 +1,16 @@
 #!/bin/sh
-# coding-assistants-attach -- the ONE way into the shared herdr session.
+# coding-assistants-attach -- the ONE way into the shared herdr-core (hc) session.
 #
 # ttyd (web terminal) and the SSH login hooks in /etc/profile.d and the fish conf.d file call this script, so every
-# client lands in the same herdr session. It attaches to a session that run.sh already started; it NEVER starts a
-# herdr server itself: a server started by a client inherits the client's environment (no HA tokens, wrong cwd),
-# and that environment becomes the environment of every pane. If no server answers, the user still gets a usable
-# terminal (plain fish shell plus a message), never a dead connection.
+# client lands in the same hc session, shown by hc-tui. It attaches to a core that run.sh already started; it NEVER
+# starts a core itself: a core started by a client inherits the client's environment (no HA tokens, wrong cwd), and
+# that environment becomes the environment of every terminal. For the same reason the core is probed with a plain
+# socket connect: hc commands (even `hc server status`) start a stopped core, and HC_SOCKET (set below) keeps hc-tui
+# from starting one. If no core answers, the user still gets a usable terminal (plain fish shell plus a message),
+# never a dead connection.
 #
 # Usage: coding-assistants-attach [--ensure]
-#   --ensure   only make sure workspace `main` exists (run.sh calls this once before sshd/ttyd start), do not attach
+#   --ensure   only make sure a terminal `main` exists (run.sh calls this once before sshd/ttyd start), do not attach
 
 ENSURE=0
 case "${1:-}" in
@@ -20,9 +22,9 @@ case "${1:-}" in
         ;;
 esac
 
-# Already inside a herdr pane: never nest clients.
-if [ -n "${HERDR_ENV:-}" ]; then
-    echo "coding-assistants-attach: already inside a herdr pane, not attaching again"
+# Already inside an hc terminal (hc sets HC_TERMINAL_ID in every terminal it runs): never nest clients.
+if [ -n "${HC_TERMINAL_ID:-}" ]; then
+    echo "coding-assistants-attach: already inside an hc terminal, not attaching again"
     exit 0
 fi
 
@@ -31,22 +33,29 @@ fi
 : "${XDG_DATA_HOME:=/data/.local/share}"
 : "${XDG_STATE_HOME:=/data/.local/state}"
 : "${CODEX_HOME:=/data/.codex}"
+: "${HC_SOCKET:=/run/hc/core.sock}"
 : "${LANG:=en_US.UTF-8}"
 : "${LC_ALL:=en_US.UTF-8}"
 : "${TERM:=xterm-256color}"
 PATH="/root/.local/bin:/usr/local/bin:${PATH}"
-export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME LANG LC_ALL TERM PATH
+# The pinned hc-tui version is part of the image; its daily GitHub release check would only add a nag.
+HC_TUI_NO_UPDATE_CHECK=1
+export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME HC_SOCKET LANG LC_ALL TERM PATH HC_TUI_NO_UPDATE_CHECK
 
-server_running() {
-    herdr status --json 2>/dev/null | jq -e '.server.running == true' >/dev/null 2>&1
+# A core answers on its socket (a stale socket file refuses the connection, a missing one does not exist).
+core_up() {
+    python3 -I -c 'import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(1)
+s.connect(sys.argv[1])' "${HC_SOCKET}" >/dev/null 2>&1
 }
 
-# Wait up to ~8 s for the server (a client may arrive while run.sh is still booting it).
+# Wait up to ~8 s for the core (a client may arrive while run.sh is still booting it).
 tries=0
-while ! server_running; do
+while ! core_up; do
     tries=$((tries + 1))
     if [ "${tries}" -ge 20 ]; then
-        echo "coding-assistants-attach: herdr server is not running, starting a plain fish shell (see the add-on log)" >&2
+        echo "coding-assistants-attach: the hc core is not running, starting a plain fish shell (see the add-on log)" >&2
         if [ "${ENSURE}" = "1" ]; then
             exit 1
         fi
@@ -56,15 +65,17 @@ while ! server_running; do
     sleep 0.4
 done
 
-# An emptied session would open the next workspace in $HOME; recreate `main` at /homeassistant instead. The lock
-# keeps two simultaneous first clients from both creating a workspace.
+# An emptied core would show hc-tui nothing to attach to; recreate terminal `main` instead (shell and environment are
+# the core's, so it matches what run.sh set up). The lock keeps two simultaneous first clients from both creating one.
 (
     flock 9
-    if herdr workspace list 2>/dev/null | jq -e '.result.workspaces | length > 0' >/dev/null 2>&1; then
+    if hc ls --json 2>/dev/null | jq -e '.terminals | length > 0' >/dev/null 2>&1; then
         exit 0
     fi
-    herdr workspace create --cwd /homeassistant --label main --no-focus >/dev/null 2>&1 || {
-        echo "coding-assistants-attach: could not create workspace main" >&2
+    cwd=/homeassistant
+    [ -d "${cwd}" ] || cwd=/
+    hc run --bg --no-parent --keep --name main --cwd "${cwd}" >/dev/null 2>&1 || {
+        echo "coding-assistants-attach: could not create terminal main" >&2
         exit 1
     }
 ) 9>/run/coding-assistants-attach.lock
@@ -74,5 +85,4 @@ if [ "${ENSURE}" = "1" ]; then
     exit "${ensure_rc}"
 fi
 
-# A bare herdr attaches to the persistent default session (the server is running, so it does not start one).
-exec herdr
+exec hc-tui

@@ -31,7 +31,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
     && node --version \
     && npm --version
 
-# Pinned GitHub release tools (yq, ha CLI, ttyd, fff-mcp, eza, delta, difftastic, yazi, atuin, tealdeer, lazygit).
+# Pinned release tools (yq, ha CLI, ttyd, herdr-core, hc-tui, fff-mcp, eza, delta, difftastic, yazi, atuin, tealdeer,
+# lazygit).
 # No GitHub API call at build time: the unauthenticated API is rate limited on shared CI runners and returned an empty
 # tag (curl exit 22). Every tool is an ARG version plus the SHA256 of its x86_64 asset (the add-on builds for amd64
 # only); the ARG defaults are mirrored 1:1 in build.yaml (verify scenario `drift`). Renovate bumps the *_VERSION values;
@@ -95,29 +96,25 @@ RUN curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION
     && echo "${TTYD_SHA256_X86_64}  /usr/local/bin/ttyd" | sha256sum -c - \
     && chmod +x /usr/local/bin/ttyd
 
-# herdr — terminal workspace manager for coding agents (static release binary, replaces the previous multiplexer).
-# CI forwards only the standard build args (BUILD_FROM, VERSION, BUILD_*), so build.yaml args never reach this build:
-# the pins live here as ARG defaults and are mirrored 1:1 in build.yaml (internal/verify-coding-assistants.sh, scenario
-# `drift`, fails when they diverge). The digests are the GitHub release asset digests of the tag. The architecture
-# is picked with `uname -m`; any other value fails the build.
-ARG HERDR_VERSION=0.9.5
-ARG HERDR_SHA256_X86_64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
-ARG HERDR_SHA256_AARCH64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
-RUN ARCH=$(uname -m) \
-    && case "${ARCH}" in \
-        x86_64) HERDR_SHA256="${HERDR_SHA256_X86_64}" ;; \
-        aarch64) HERDR_SHA256="${HERDR_SHA256_AARCH64}" ;; \
-        *) echo "herdr: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
-    esac \
+# hc-tui — terminal UI for herdr-core (spaces, tabs, panes); the entry point of the web terminal and of SSH logins
+# (via coding-assistants-attach). Static musl release binary, Apache-2.0. The digest is the GitHub release asset digest
+# of tag v<version> (also listed in the release's sha256sums.txt).
+ARG HC_TUI_VERSION=0.1.27
+ARG HC_TUI_SHA256_X86_64=673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9
+RUN mkdir -p /tmp/hc-tui /usr/share/doc/hc-tui \
     && curl -fsSL \
-        "https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/herdr-linux-${ARCH}" \
-        -o /usr/local/bin/herdr \
-    && echo "${HERDR_SHA256}  /usr/local/bin/herdr" | sha256sum -c - \
-    && chmod +x /usr/local/bin/herdr \
-    && [ "$(herdr --version | cut -d' ' -f2)" = "${HERDR_VERSION}" ]
+        "https://github.com/followcat/hc-tui/releases/download/v${HC_TUI_VERSION}/hc-tui-${HC_TUI_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+        -o /tmp/hc-tui/hc-tui.tar.gz \
+    && echo "${HC_TUI_SHA256_X86_64}  /tmp/hc-tui/hc-tui.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/hc-tui/hc-tui.tar.gz -C /tmp/hc-tui \
+    && install -m 0755 /tmp/hc-tui/hc-tui /usr/local/bin/hc-tui \
+    && install -m 0644 /tmp/hc-tui/LICENSE /tmp/hc-tui/NOTICE /usr/share/doc/hc-tui/ \
+    && rm -rf /tmp/hc-tui \
+    && [ "$(hc-tui --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1)" = "${HC_TUI_VERSION}" ]
 
-# hc (herdr-core) — the core/CLI behind herdr terminals (static-pie release binary, no libc dependency). Pinned like
-# herdr, mirrored 1:1 in build.yaml. Not installed via the upstream curl|sh installer. `hc` is a symlink to `herdr-core`.
+# herdr-core (hc) — terminals for coding agents that outlive their viewers (static-pie release binary, no libc
+# dependency; replaces herdr). Pinned, mirrored 1:1 in build.yaml (verify scenario `drift`). Not installed via the
+# upstream curl|sh installer. `hc` is a symlink to `herdr-core`. Licence texts (Apache-2.0) are kept next to the binary.
 # hc has no GitHub releases: Renovate reads the newest version from https://releases.herdr.dev/core/latest.json (custom
 # datasource `herdr-core`) and bumps HC_VERSION in build.yaml; on the Renovate PR refresh-pins.yml runs
 # internal/update-hc-pins.sh, which copies the version here and takes both digests from the version's manifest.json
@@ -131,13 +128,16 @@ RUN ARCH=$(uname -m) \
         aarch64) HC_SHA256="${HC_SHA256_AARCH64}" ;; \
         *) echo "hc: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
     esac \
+    && mkdir -p /tmp/hc /usr/share/doc/herdr-core \
     && curl -fsSL \
         "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-${ARCH}.tar.gz" \
-        -o /tmp/herdr-core.tar.gz \
-    && echo "${HC_SHA256}  /tmp/herdr-core.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/herdr-core.tar.gz -C /usr/local/bin herdr-core \
-    && rm /tmp/herdr-core.tar.gz \
+        -o /tmp/hc/hc.tar.gz \
+    && echo "${HC_SHA256}  /tmp/hc/hc.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/hc/hc.tar.gz -C /tmp/hc \
+    && install -m 0755 /tmp/hc/herdr-core /usr/local/bin/herdr-core \
     && ln -s herdr-core /usr/local/bin/hc \
+    && install -m 0644 /tmp/hc/LICENSE /tmp/hc/THIRD-PARTY-NOTICES /usr/share/doc/herdr-core/ \
+    && rm -rf /tmp/hc \
     && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
 
 # fff-mcp — fast file search MCP server for AI agents (glibc build for Debian)
@@ -301,8 +301,9 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
 # hadolint ignore=DL3016
 RUN npm install -g @github/copilot fx mcp-server-mysql
 
-# OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like herdr: ARG defaults are mirrored 1:1
-# in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag rust-v<version>.
+# OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like the tools above: ARG defaults are
+# mirrored 1:1 in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag
+# rust-v<version>.
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
 ARG CODEX_VERSION=0.173.0
@@ -333,69 +334,6 @@ RUN ARCH=$(uname -m) \
     && rm -rf /tmp/codex \
     && [ "$(codex --version | awk '{print $NF}')" = "${CODEX_VERSION}" ]
 
-# herdr plugins (phase 23, plugin review gate 23-PLUGIN-REVIEW.md). Each plugin is checked out at a pinned COMMIT into
-# /opt/herdr-plugins/<repository-name>: none of the repositories has a tag, so a tag pin is not possible (D-06). The pins
-# are ARG defaults, mirrored 1:1 in build.yaml and compared by `internal/verify-coding-assistants.sh drift`. The commit
-# is fetched directly (`git fetch --depth 1 origin <sha>`), checked out detached, and `git rev-parse HEAD` must equal
-# the pin or the build fails. `.git` is removed afterwards. run.sh links every directory below /opt/herdr-plugins into
-# herdr before the server starts (the plugins' startup hooks run when the server comes up).
-# No plugin setup action runs at build time or at runtime, and the add-on writes no herdr config.toml and no Claude
-# settings.json (D-02, D-04): wiring such as subagent-watch's key binding or claude-limits' tab-bar entry stays opt-in.
-# subagent-watch needs Node >= 22 (NodeSource 24.x above); claude-limits needs jq and curl (installed above).
-# These blocks sit after all the download layers on purpose, so a pin bump does not invalidate them.
-ARG HERDR_SUBAGENT_WATCH_REF=c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-subagent-watch \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && git -C "${PLUGIN_DIR}" init -q \
-    && git -C "${PLUGIN_DIR}" remote add origin https://github.com/silencechung/herdr-subagent-watch.git \
-    && git -C "${PLUGIN_DIR}" fetch -q --depth 1 origin "${HERDR_SUBAGENT_WATCH_REF}" \
-    && git -C "${PLUGIN_DIR}" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git -C "${PLUGIN_DIR}" rev-parse HEAD)" = "${HERDR_SUBAGENT_WATCH_REF}" ] \
-    && rm -rf "${PLUGIN_DIR}/.git"
-
-ARG HERDR_CLAUDE_LIMITS_REF=9c0c9a1931ac91f9d865031e2dc58d66a7d1b594
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-claude-limits \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && git -C "${PLUGIN_DIR}" init -q \
-    && git -C "${PLUGIN_DIR}" remote add origin https://github.com/martin-saldinger/herdr-claude-limits.git \
-    && git -C "${PLUGIN_DIR}" fetch -q --depth 1 origin "${HERDR_CLAUDE_LIMITS_REF}" \
-    && git -C "${PLUGIN_DIR}" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git -C "${PLUGIN_DIR}" rev-parse HEAD)" = "${HERDR_CLAUDE_LIMITS_REF}" ] \
-    && rm -rf "${PLUGIN_DIR}/.git"
-
-# herdr-web-service — fetched like the plugins above, then PATCHED and BUILT here: the stock client hard-codes
-# root-absolute URLs (/api/..., /ws, /sw.js, ...) that cannot work behind the HA ingress sub-path (user decision 3), so
-# patches/herdr-web-service-subpath.patch (9 client files, no server file) makes every URL relative. The patch was
-# validated against exactly this pin by internal/spike-herdr-web-service.sh (23-SPIKE-WEB-SERVICE.md). A build failure at
-# `git apply` therefore means the pin moved: re-validate the patch with the spike script before bumping.
-# `herdr plugin link` skips the manifest [[build]] steps, so the build runs here: `bun install --frozen-lockfile` (the
-# plugin's own lockfile), `bun run build` (vite -> dist/), then the production prune proven in the spike (node_modules
-# 148 MB -> 19 MB, server still starts) and removal of the bun install cache. The final asserts fail the build when
-# dist/index.html is missing or the built JavaScript still contains a root-absolute /api/, /ws, ... string.
-ARG HERDR_WEB_SERVICE_REF=e9082b3fb969064e89153a8c6b2170366982f7f9
-COPY patches/herdr-web-service-subpath.patch /tmp/herdr-web-service-subpath.patch
-# hadolint ignore=DL3003
-RUN PLUGIN_DIR=/opt/herdr-plugins/herdr-web-service \
-    && mkdir -p "${PLUGIN_DIR}" \
-    && cd "${PLUGIN_DIR}" \
-    && git init -q . \
-    && git remote add origin https://github.com/i-montes/herdr-web-service.git \
-    && git fetch -q --depth 1 origin "${HERDR_WEB_SERVICE_REF}" \
-    && git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD \
-    && [ "$(git rev-parse HEAD)" = "${HERDR_WEB_SERVICE_REF}" ] \
-    && git apply --check /tmp/herdr-web-service-subpath.patch \
-    && git apply /tmp/herdr-web-service-subpath.patch \
-    && bun install --frozen-lockfile \
-    && bun run build \
-    && test -f dist/index.html \
-    && rm -rf node_modules \
-    && bun install --frozen-lockfile --production \
-    && rm -rf /root/.bun/install/cache /tmp/herdr-web-service-subpath.patch .git \
-    && test -f dist/index.html \
-    && if grep -rEq "[\"'\`]/(api/|ws[\"'\`]|sw\\.js|assets/|manifest|icon|apple-touch)" dist --include='*.js'; then \
-        echo "herdr-web-service: root-absolute URL left in the built client" >&2; exit 1; \
-    fi
-
 # Web UI + nginx config
 RUN mkdir -p /opt/coding-assistants
 COPY index.html info.html icon.png /opt/coding-assistants/
@@ -410,7 +348,7 @@ COPY TOOLS.md /etc/coding-assistants/TOOLS.md
 COPY sshd_config /etc/ssh/sshd_config
 RUN mkdir -p /run/sshd
 
-# Attach-or-create wrapper — the only way into the shared herdr session (ttyd and the SSH login hooks call it).
+# Attach-or-create wrapper — the only way into the shared hc session (ttyd and the SSH login hooks call it).
 # Kept next to the end of the file on purpose: a change here must not invalidate the download layers above.
 COPY coding-assistants-attach /usr/local/bin/coding-assistants-attach
 RUN chmod +x /usr/local/bin/coding-assistants-attach

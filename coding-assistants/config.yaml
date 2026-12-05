@@ -1,6 +1,6 @@
 name: "Coding Assistants"
-description: "Terminal with Claude Code, OpenCode, OpenAI Codex and GitHub Copilot CLI — herdr sessions over SSH + web terminal"
-version: "1.3.3-11"
+description: "Terminal with Claude Code, OpenCode, OpenAI Codex and GitHub Copilot CLI — hc sessions over SSH + web terminal"
+version: "1.3.3-12"
 homeassistant: "2026.7.1"
 slug: "coding_assistants"
 init: false
@@ -39,9 +39,9 @@ backup_exclude:
   - ".npm/*"
   - ".cache/*"
   - ".local/share/claude/*"
-  - ".config/herdr/*.sock"
-  - ".config/herdr/*.log"
-  - ".config/herdr/session-snapshots/*"
+  - ".local/state/herdr-core/*/*.log"
+  - ".local/state/herdr-core/*/*.lock"
+  - ".local/state/herdr-core/*/screens/*"
   - ".codex/sessions/*"
   - ".codex/log/*"
 
@@ -87,7 +87,6 @@ schema:
   claude_code_oauth_token: password?
   anthropic_api_key: password?
   openai_api_key: password?
-  herdr_web_password: password?
   opencode_password: password?
   zigbee2mqtt:
     enabled: bool?

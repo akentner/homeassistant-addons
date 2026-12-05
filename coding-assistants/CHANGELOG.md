@@ -7,6 +7,34 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-12] - 2026-12-05
+
+### Changed
+
+- herdr is replaced by [herdr-core](https://github.com/herdrdev/herdr-core) (`hc` 0.1.23) and
+  [hc-tui](https://github.com/followcat/hc-tui) (0.1.27). The web terminal and SSH logins still attach to one shared
+  session (now an hc terminal `main`), shown by hc-tui. Both binaries are pinned with SHA256 checksums (amd64 only).
+- The hc core is started by the add-on (socket `/run/hc/core.sock`) and restarted by a watchdog if it stops. hc-tui
+  never starts a core itself, so terminals always get the add-on environment. Without a running core, clients fall back
+  to a plain `fish` shell. The nesting guard is now `HC_TERMINAL_ID` instead of `HERDR_ENV`.
+- hc-tui uses its own defaults (prefix `ctrl+b`); the add-on no longer ships a herdr configuration. Backup excludes now
+  cover `.local/state/herdr-core/`.
+
+### Fixed
+
+- `/data/.codex` (Codex login token) is private (mode 700) again after every start: the merge of a leftover
+  `/root/.codex` copied that directory's mode 755 onto it, undoing the earlier `chmod`.
+
+### Removed
+
+- The herdr plugins `herdr-subagent-watch` and `herdr-claude-limits` (`/opt/herdr-plugins`).
+- **The web UI for agents at `/services/` (herdr-web-service) and its Services tab, including the option
+  `herdr_web_password` and the nginx `/services/` route. The web UI is missing until an
+  [Ovis](https://github.com/devswha/ovis) solution exists** (Ovis cannot run below the dynamic Home Assistant ingress
+  path yet; an upstream issue asks for base-path support). The web terminal and SSH are unaffected. A leftover
+  `herdr_web_password` in the add-on configuration is ignored by the Supervisor.
+- Terminals of a herdr session running during the update end with the add-on restart.
+
 ## [1.3.3-11] - 2026-12-03
 
 ### Changed

@@ -59,9 +59,9 @@ exported into the process environment only and never reach a file.
 
 Optional password. A long-lived Claude Code OAuth token (for example created with `claude setup-token` on a machine with
 a browser). When set, it is exported as `CLAUDE_CODE_OAUTH_TOKEN` into the process environment of the processes the
-add-on starts: the web terminal and the herdr server, and with it every herdr pane (SSH logins attach to those panes).
+add-on starts: the web terminal and the hc core, and with it every hc terminal (SSH logins attach to those terminals).
 Claude Code then runs without an interactive login. A plain SSH shell obtained with the
-[escape hatch](#plain-shell-instead-of-herdr) is not started by the add-on and should not be expected to have it.
+[escape hatch](#plain-shell-instead-of-hc-tui) is not started by the add-on and should not be expected to have it.
 
 The value is never written to the profile files, to `/data` or to the add-on log (the log only states that the variable
 was exported). Leave the option empty to log in interactively with `claude login` instead, see
@@ -92,21 +92,6 @@ Optional password for the OpenCode server on port 4096 (HTTP basic auth, user `o
 its API: without this option the add-on generates a password once, stores it in `/data/.opencode-password` (mode 600)
 and keeps it across restarts; read it with `cat /data/.opencode-password`. The value is passed to the server process
 only, never exported to the shells, written to the profile files or logged.
-
-### `herdr_web_password`
-
-Optional password. The login password of the herdr web UI at `/services/`, see [Web UI](#web-ui-services). It is handed
-to the plugin's own `set-password` command over standard input on every start; only an argon2id hash is stored
-(`auth.json`, mode 600, in the plugin's config directory below `/data/.config/herdr/plugins/config/`). The plain value
-appears in no argument, file or log line.
-
-- The plugin requires at least 6 characters, a symbol, a number and an uppercase letter. A value that does not meet
-  these rules is rejected: the add-on log then shows a warning naming the unmet rule (never the value), the login stays
-  as it was and everything else starts normally.
-- The option is applied on every start. Changing it changes the password; removing it does **not** delete an existing
-  hash, so the old password keeps working until you delete `auth.json` in the directory named above and restart the
-  add-on (the login then answers 503 again).
-- Without a password the web UI loads but every login attempt is refused with HTTP 503.
 
 ### `zigbee2mqtt`
 
@@ -237,9 +222,9 @@ ssh root@<ha-host> -p 2222
 
 SSH host keys are generated on first start and stored in `/data/ssh` — they persist across restarts.
 
-An interactive SSH login **automatically attaches to the shared herdr session** — no manual attach needed. The web
-terminal and every SSH login attach to the same session, so you see the same workspaces, tabs and panes in all of them,
-see [herdr](#herdr).
+An interactive SSH login **automatically attaches to the shared hc session** (shown by hc-tui) — no manual attach
+needed. The web terminal and every SSH login attach to the same session, so you see the same spaces, tabs and panes in
+all of them, see [herdr-core and hc-tui](#herdr-core-and-hc-tui).
 
 If you detached (`prefix+q`, default prefix `ctrl+b`) and want to attach again without reconnecting:
 
@@ -247,19 +232,19 @@ If you detached (`prefix+q`, default prefix `ctrl+b`) and want to attach again w
 coding-assistants-attach
 ```
 
-### Plain shell instead of herdr
+### Plain shell instead of hc-tui
 
 The auto-attach only applies to interactive logins. `ssh root@<ha-host> -p 2222 <command>`, `scp` and `sftp` are not
-affected. To get a plain shell for an interactive login (for example when herdr itself is broken), use one of:
+affected. To get a plain shell for an interactive login (for example when hc itself is broken), use one of:
 
 ```bash
 ssh -t root@<ha-host> -p 2222 'CODING_ASSISTANTS_NO_ATTACH=1 bash -l'
 ssh -t root@<ha-host> -p 2222 bash --noprofile
 ```
 
-`CODING_ASSISTANTS_NO_ATTACH` is also set by the wrapper itself when it falls back to a plain `fish` shell because no
-herdr server answers (the add-on log then explains why). Inside a herdr pane the variable `HERDR_ENV` is set, which
-keeps nested shells from attaching again.
+`CODING_ASSISTANTS_NO_ATTACH` is also set by the wrapper itself when it falls back to a plain `fish` shell because no hc
+core answers (the add-on log then explains why). Inside an hc terminal the variable `HC_TERMINAL_ID` is set, which keeps
+nested shells from attaching again.
 
 ## Installed Tools
 
@@ -282,8 +267,7 @@ keeps nested shells from attaching again.
 | `httpie`       | HTTP client            |
 | `shellcheck`   | Shell script linter    |
 | `make`         | Build tool             |
-| `herdr`        | Terminal workspaces    |
-| `hc`           | herdr-core CLI         |
+| `hc`, `hc-tui` | Terminal sessions      |
 | `curl`, `wget` | HTTP utilities         |
 | `mycli`        | MariaDB/MySQL client   |
 | `sqlite3`      | SQLite CLI for HA      |
@@ -367,33 +351,33 @@ never overwritten, which means your edits survive but old add-on values stay fro
 described under [`mcp_servers`](#mcp_servers). A `/data/.claude.json` that cannot be parsed is left untouched and the
 add-on log shows a warning.
 
-## herdr
+## herdr-core and hc-tui
 
-[herdr](https://github.com/herdrdev/herdr) is the terminal workspace manager (workspaces, tabs, panes, mouse support).
-The web terminal and every interactive SSH login attach to **one shared session**, so what you start in one client is
-visible in all others and keeps running after you disconnect.
+[herdr-core](https://github.com/herdrdev/herdr-core) (`hc`) keeps programs and coding agents in terminals that stay
+alive after you leave; [hc-tui](https://github.com/followcat/hc-tui) is the terminal UI on top of it (spaces, tabs,
+split panes, mouse support). The web terminal and every interactive SSH login attach to **one shared session** through
+`coding-assistants-attach`, so what you start in one client is visible in all others and keeps running after you
+disconnect. Both tools replace the earlier herdr; they are unofficial and early (hc-tui 0.1.x), see their READMEs.
 
-- The add-on starts the herdr server itself. The server and therefore every pane inherits the add-on environment: `PATH`
-  (including `~/.local/bin`), `HA_URL`, `HA_TOKEN`, `SUPERVISOR_TOKEN` and the Claude variables from the options above.
-  Panes run `fish`.
-- Workspace `main` (working directory `/homeassistant`) exists before the first client attaches and is re-created when
+- The add-on starts the hc core itself (`hc server start`). The core and therefore every terminal inherits the add-on
+  environment: `PATH` (including `~/.local/bin`), `HA_URL`, `HA_TOKEN`, `SUPERVISOR_TOKEN` and the Claude variables from
+  the options above. Terminals run `fish`.
+- The core listens on `/run/hc/core.sock` (directory mode 700, `HC_SOCKET` is set in every shell). hc has **no
+  password**: everybody who reaches the socket can run commands as root. Because `HC_SOCKET` is set, hc-tui never starts
+  a core of its own, which keeps the environment of the terminals under the add-on's control.
+- Terminal `main` (working directory `/homeassistant`) exists before the first client attaches and is re-created when
   the session was emptied.
-- The add-on ships **no herdr configuration and no custom key bindings**: herdr runs with its defaults. If you want to
-  change something, create `/data/.config/herdr/config.toml` yourself; it persists.
-- Remote machine profiles added with `herdr machine add` are saved in `/data/.local/state/herdr/client/endpoints.json`
-  and survive container replacement. If a previous container was already replaced and its machine list is gone, add the
-  machines again.
-- The `hc` configuration (`~/.config/herdr-core`: `config.toml` and `templates/`) is a symlink to
-  `/data/.config/herdr-core` (mode 700) and persists. hc ignores `XDG_CONFIG_HOME`, so the path is fixed to `$HOME`. Its
-  runtime state (sockets, terminals) is not persisted: programs do not survive a restart.
-- Restarting the add-on ends all programs running in the panes; herdr restores the saved layout (workspaces, tabs, panes
-  and their directories) with fresh shells. Running processes and agent conversations are not carried over.
+- The add-on ships **no hc and no hc-tui configuration**: both run with their defaults. hc-tui reads the Herdr
+  configuration for key bindings and theme; if you want to change something, create `/data/.config/herdr/config.toml`
+  yourself (it persists, see the [hc-tui docs](https://github.com/followcat/hc-tui/blob/main/docs/keys.md)). hc's own
+  settings go into `/data/.config/herdr-core/config.toml`.
+- The hc state (kept terminals, logs) lives in `/data/.local/state/herdr-core/`. Terminals started by the add-on use
+  `--keep`: when the add-on restarts, they come back as fresh shells in their directories. Running processes and agent
+  conversations are not carried over.
+- hc-tui's daily release check is switched off (`HC_TUI_NO_UPDATE_CHECK=1`); the versions are pinned in the image.
 
-### First start
-
-The first attach shows herdr's own onboarding dialog until you dismiss it. The add-on does not suppress or answer it.
-herdr is mouse-first: panes, tabs and workspaces can be clicked, split borders dragged and menus opened with a right
-click, so none of the keys below is required. The full documentation is at <https://herdr.dev/docs/>.
+For agents: `hc --skill` prints the skill file with everything an agent needs to start other agents in terminals
+(`hc run --bg`), read them (`hc read`), send them work (`hc send`) and wait (`hc wait`).
 
 ### Default keys
 
@@ -402,26 +386,29 @@ The prefix is `ctrl+b`.
 | Keys             | Action                                           |
 | ---------------- | ------------------------------------------------ |
 | `prefix+q`       | Detach (the session and all agents keep running) |
-| `prefix+?`       | Show help with all key bindings                  |
+| `prefix+?`       | Search the key bindings                          |
 | `prefix+c`       | New tab                                          |
 | `prefix+v`       | Split the pane to the right                      |
 | `prefix+minus`   | Split the pane downwards                         |
 | `prefix+h/j/k/l` | Move between panes                               |
-| `prefix+w`       | Workspace navigation                             |
+| `prefix+w`       | Navigate workspaces                              |
+| `prefix+z`       | Zoom the pane                                    |
 | `prefix+[`       | Copy mode                                        |
+
+`ctrl+g` locks the keyboard, so every key goes to the program in the pane.
 
 ### Copying text in the browser
 
-Select text inside a herdr pane **without Shift**. The browser receives herdr's selected pane text and tries to copy it
-automatically, without sidebar or pane borders. If the browser blocks clipboard writes inside ingress, nothing is
-copied; use herdr's copy mode below.
+Select text inside a pane **without Shift**. hc-tui copies the selection through OSC 52 when you release the mouse; the
+browser receives the selected pane text and tries to copy it automatically, without sidebar or pane borders. If the
+browser blocks clipboard writes inside ingress, nothing is copied; use copy mode below.
 
-If the program inside the pane handles the mouse itself, use **Ctrl+B, then [** for herdr's copy mode: start a selection
-with **v** or Space and copy with **y** or Enter. Custom herdr key bindings and `copy_on_select` settings still apply.
-**Shift+drag** deliberately keeps ttyd's whole-screen selection, which can include herdr UI elements.
+If the program inside the pane handles the mouse itself, use **Ctrl+B, then [** for hc-tui's copy mode: move with
+**h/j/k/l**, start a selection with **v** and copy with **y** or Enter. **Shift+drag** deliberately keeps ttyd's
+whole-screen selection, which can include hc-tui UI elements.
 
 Clipboard reads are not supported. Received selections stay in browser memory and are cleared when the terminal iframe
-reloads. No extra backend endpoint or herdr configuration is required.
+reloads. No extra backend endpoint is required.
 
 ### Browser shell and shared Admin UI
 
@@ -429,10 +416,10 @@ The outer browser shell uses this repository's shared Admin UI library: a Home A
 navigation (with icons), a link to the add-on info page and optional HA theme/layout synchronization. The header follows
 HA's header height (56 CSS px fallback, including its border); safe-area padding stays outside that height.
 
-Terminal and Services remain separate embedded applications. Switching views does not recreate their iframes or restart
-sessions. Services loads only on its first visit. The terminal keeps the font and theme from the add-on options;
-changing the outer HA theme does not change the terminal palette. OpenCode opens separately on port 4096. The Info view
-shows versions, services, documentation and terminal shortcuts; `info.html` still opens that view.
+The terminal is a separate embedded application: switching views does not recreate its iframe or restart sessions. The
+terminal keeps the font and theme from the add-on options; changing the outer HA theme does not change the terminal
+palette. OpenCode opens separately on port 4096. The Info view shows versions, services, documentation and terminal
+shortcuts; `info.html` still opens that view.
 
 **Old UI still visible after an update:** the HA ingress frame can hold a cached copy of the previous page (releases
 before 1.3.2-1 sent no cache headers). A hard reload of the HA tab does not always reach the frame. Open the add-on URL
@@ -449,12 +436,15 @@ Checks: `node --test coding-assistants/tests/*.test.mjs`,
 `python3 -m unittest discover -s coding-assistants/tests -p 'test_*.py'`, `make check-admin-ui-sync STRICT=yes` and
 `make check-admin-ui-rules`.
 
-### Server respawn
+### Core watchdog
 
-If the herdr server stops or crashes, `run.sh` starts it again after about 3 seconds. `herdr server stop` therefore acts
-as a restart of the server. After a clean stop herdr restores the saved layout with fresh shells; after a crash nothing
-may have been saved, the session starts empty and the next client re-creates workspace `main`. While no server answers,
-clients fall back to a plain `fish` shell instead of a dead connection.
+If the hc core stops or crashes, `run.sh` notices within about 13 seconds and starts it again (the add-on log shows a
+warning). `hc server stop` therefore acts as a restart of the core. While no core answers, clients fall back to a plain
+`fish` shell instead of a dead connection.
+
+When only the core process dies, hc respawns it on its own within seconds, but with a different environment (no tokens).
+The watchdog recognizes such a core and replaces it, together with hc's holder process, by one that has the add-on
+environment. In both cases kept terminals come back as fresh shells; running programs are not carried over.
 
 ## OpenAI Codex
 
@@ -507,137 +497,33 @@ is exempt); the run is attached to the new head commit. `gitIgnoredAuthors` in `
 rebasing the branch despite the bot commit (the workflow then runs again). For a bump outside Renovate run
 `BASE_REF=origin/main internal/refresh-pins-ci.sh` (needs `gh` auth) or the single scripts by hand.
 
-### Updating herdr
+### Updating hc and hc-tui
 
-`herdr update` replaces the binary only for the running container; the next start of a fresh container is back at the
-bundled version. The bundled version is pinned in the image (`HERDR_VERSION` and the checksums in the `Dockerfile`,
-mirrored in `build.yaml`); change the pin and rebuild to update it permanently.
+`hc update` and `hc-tui --upgrade` replace the binaries only for the running container; the next start of a fresh
+container is back at the bundled versions. They are pinned in the image (`HC_VERSION`, `HC_TUI_VERSION` and the
+checksums in the `Dockerfile`, mirrored in `build.yaml`); change the pin and rebuild to update permanently. hc is
+downloaded from `releases.herdr.dev` (it has no GitHub releases), hc-tui from its GitHub release; the build verifies the
+SHA256 of both.
 
-`hc` (herdr-core, `herdr-core` with an `hc` symlink in `/usr/local/bin`) is pinned the same way (`HC_VERSION`,
-`HC_SHA256_*`). It has no GitHub releases, so Renovate reads the newest version from
+Renovate keeps the `hc` pin current: hc has no GitHub releases, so it reads the newest version from
 <https://releases.herdr.dev/core/latest.json> (custom datasource `herdr-core` in `.github/renovate.json`) and bumps
 `HC_VERSION` in `build.yaml`. On that PR `internal/update-hc-pins.sh` copies the version into the `Dockerfile` and takes
 both digests from the manifest of exactly that version (`https://releases.herdr.dev/core/<version>/manifest.json`); it
 aborts without writing when no manifest of that version exists. For a bump outside Renovate run
 `internal/update-hc-pins.sh [VERSION]` by hand.
 
-## herdr plugins
+## Web UI
 
-Three herdr plugins are part of the image. They are checked out at pinned commits below `/opt/herdr-plugins/` (the
-directory name is the repository name), and linked into herdr at every start (`herdr plugin list` shows them). They are
-**linked but not configured**: the add-on never runs a plugin setup action and writes neither a herdr `config.toml` nor
-a Claude `settings.json`. Everything below is an opt-in you run yourself.
+There is currently **no web UI for your agents** in the add-on: the web terminal (`/terminal/`, hc-tui) and SSH are the
+ways in. The chat-style web client that earlier versions served at `/services/` (herdr-web-service, a herdr plugin, with
+the option `herdr_web_password`) was removed together with herdr and has no replacement yet. The planned successor is
+[Ovis](https://github.com/devswha/ovis), which can show the terminals of hc; it cannot run below the dynamic Home
+Assistant ingress path yet (an upstream issue asks for base-path support), so it will return once that works. Until
+then, the herdr plugins (`herdr-subagent-watch`, `herdr-claude-limits`) are gone as well.
 
-| Plugin (id)                               | Pinned commit (source repository)                                                   |
-| ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| subagent-watch (`subagent.watch`)         | `c47d49b247d8ca3387d88d5bb9731a3b7bf4f6a8` (`silencechung/herdr-subagent-watch`)    |
-| claude-limits (`martin.claude-limits`)    | `9c0c9a1931ac91f9d865031e2dc58d66a7d1b594` (`martin-saldinger/herdr-claude-limits`) |
-| web-service (`imontes.herdr-web-service`) | `e9082b3fb969064e89153a8c6b2170366982f7f9` (`i-montes/herdr-web-service`)           |
-
-All plugins run as root inside the add-on, with the add-on environment (including `HA_TOKEN` and `SUPERVISOR_TOKEN`) of
-the herdr server. The repositories have no tags, hence the commit pins. claude-limits carries no licence file upstream.
-
-### subagent-watch
-
-Shows what the sub-agents of a Claude Code session are doing, in a popup. Run it from the pane in question; it opens the
-viewer for that pane's session:
-
-```bash
-herdr plugin action invoke subagent.watch.open
-```
-
-The optional wiring is the plugin's `setup` action. It **edits your own files**: it adds `SubagentStart` /
-`SubagentStop` hooks to `~/.claude/settings.json` (that is `/data/.claude/settings.json`), and to herdr's `config.toml`
-a `prefix+.` key binding for the popup plus sidebar rows. Before it writes, it makes a backup named
-`<file name>.subagent-watch.bak` next to each file, validates the herdr config and restores it when the check fails. The
-add-on never runs it; if you want it:
-
-```bash
-herdr plugin action invoke subagent.watch.setup    # opt in
-herdr plugin action invoke subagent.watch.remove   # undo
-```
-
-The result of the setup is shown as a herdr notification; the details are in
-`herdr plugin log list --plugin subagent.watch`.
-
-### claude-limits
-
-Shows the plan usage limits of Claude Code. A background poller (started by the plugin when herdr starts) reads the
-OAuth access token from `/data/.claude/.credentials.json` and asks `api.anthropic.com` (and nothing else) for the usage
-every few minutes.
-
-**Caveat:** this works only with the credentials file of an interactive `claude login`. With `claude_code_oauth_token`
-or `anthropic_api_key` there is no credentials file; the poller then only logs that no credentials were found.
-
-The popup works without any configuration:
-
-```bash
-herdr plugin action invoke martin.claude-limits.show
-```
-
-To show the usage in the tab bar and bind it to a key, add this to `/data/.config/herdr/config.toml` and reload:
-
-```toml
-[ui]
-tab_bar_right = [
-  { type = "command", command = "/opt/herdr-plugins/herdr-claude-limits/bin/status.sh", interval_seconds = 10 },
-]
-
-[[keys.command]]
-key = "prefix+u"
-type = "plugin_action"
-command = "martin.claude-limits.show"
-```
-
-```bash
-herdr server reload-config
-```
-
-### web-service
-
-Provides the [Web UI](#web-ui-services). Its actions are `imontes.herdr-web-service.status`, `.start` and `.stop`, for
-example:
-
-```bash
-herdr plugin action invoke imontes.herdr-web-service.status
-```
-
-Do not run the plugin's own `setup` action: its wizard is built for public servers (tunnels, service units, installers
-downloaded from the internet, a Claude status line) and is not needed here, because the add-on sets the password through
-the `herdr_web_password` option and serves the UI through HA ingress.
-
-### Changing a pin
-
-Each pin is an `ARG HERDR_*_REF` in the `Dockerfile`, mirrored in `build.yaml` (the check
-`internal/verify-coding-assistants.sh drift` fails when they differ). The web-service build also applies
-`patches/herdr-web-service-subpath.patch` (see below); a moved pin makes the image build fail at that step, and the
-patch must be re-validated with `internal/spike-herdr-web-service.sh` before the pin is changed.
-
-## Web UI (/services/)
-
-The web-service plugin runs a chat-style web client for your herdr agents. The add-on serves it through HA ingress at
-`/services/` (the **Services** tab of the add-on page, next to the terminal). The plugin itself only listens on
-`127.0.0.1:7340` inside the container.
-
-- **Login:** a password is mandatory and comes from the option `herdr_web_password`; without it the login answers 503.
-- **Sessions:** login sessions are not kept across add-on restarts, you log in again. Only the password hash persists.
-- **Cookie:** the session cookie `hwv_session` is `HttpOnly` and `SameSite=Strict` with `Path=/`. Because HA serves all
-  ingress add-ons on one origin, the browser also sends it to other paths of that origin; scripts cannot read it.
-- **Patched client:** the stock client uses root-absolute URLs that cannot work below the ingress path. The image build
-  applies a patch that makes them relative and removes the service worker, so push notifications and installing the UI
-  as an app are not available.
-
-### Blast radius and network exposure
-
-- A logged-in browser can create sessions, type into **any** pane and start agents, as root inside the add-on, with
-  read-write access to `/homeassistant` and the HA tokens in the environment. The blast radius is the same as that of
-  the writable web terminal (`/terminal/`). Treat the password accordingly.
-- Protection is HA ingress authentication plus the plugin password (argon2id hash, rate-limited logins).
-- The add-on's nginx listens on port 8099, which is not published on the host. Other containers on the Home Assistant
-  (`hassio`) network can reach that port directly, **bypassing HA authentication**: `/terminal/` is open to them without
-  a login, `/services/` still requires the password. This was already true for the terminal before the web UI existed.
-  nginx rewrites `Host` and `Origin` towards the plugin, so the plugin's own origin check does not apply to requests
-  that come through nginx.
+The add-on's nginx listens on port 8099, which is not published on the host. Other containers on the Home Assistant
+(`hassio`) network can reach that port directly, **bypassing HA authentication**: `/terminal/` is open to them without a
+login.
 
 ## mycli
 
@@ -663,22 +549,22 @@ configuration, so editing `mycli:` in the add-on options and restarting is enoug
 
 ## Migrating from tmux
 
-Earlier versions of this add-on used tmux for the persistent session. It was removed and replaced by [herdr](#herdr) in
-one step: tmux is no longer installed, no tmux configuration is shipped and there is no switch to go back. Neither the
-tmux prefix `Ctrl-a` nor its bindings were ported; herdr runs with its own defaults (prefix `ctrl+b`).
+Earlier versions of this add-on used tmux for the persistent session, later herdr. Both were removed and replaced by
+[herdr-core and hc-tui](#herdr-core-and-hc-tui): tmux is no longer installed, no tmux configuration is shipped and there
+is no switch to go back. Neither the tmux prefix `Ctrl-a` nor its bindings were ported; hc-tui runs with its own
+defaults (prefix `ctrl+b`).
 
-| Before (tmux)                    | Now (herdr)                                                                |
+| Before (tmux)                    | Now (hc-tui)                                                               |
 | -------------------------------- | -------------------------------------------------------------------------- |
-| session `main`                   | the shared herdr session, workspace `main`                                 |
+| session `main`                   | the shared hc session, terminal `main`                                     |
 | `tmux attach -t main`            | log in via SSH or open the web terminal, or run `coding-assistants-attach` |
 | window                           | tab                                                                        |
 | `Ctrl-a c` (new window)          | `prefix+c` (new tab)                                                       |
 | `Ctrl-a \|` (split side by side) | `prefix+v` (split right)                                                   |
 | `Ctrl-a -` (split above/below)   | `prefix+minus` (split down)                                                |
 | `Ctrl-a [` (scroll / copy mode)  | `prefix+[` (copy mode)                                                     |
-| `Ctrl-a r` (reload config)       | `herdr server reload-config`                                               |
 | `Ctrl-a d` (detach)              | `prefix+q`                                                                 |
 
-- A tmux session that was running during the update ends with the add-on restart; nothing is carried over.
-- An own `~/.tmux.conf` is ignored. Custom herdr settings go into `/data/.config/herdr/config.toml`, see
-  [herdr](#herdr).
+- A tmux or herdr session that was running during the update ends with the add-on restart; nothing is carried over.
+- An own `~/.tmux.conf` is ignored. Custom hc-tui settings go into `/data/.config/herdr/config.toml`, see
+  [herdr-core and hc-tui](#herdr-core-and-hc-tui).

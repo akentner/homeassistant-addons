@@ -1,4 +1,4 @@
-// Receive herdr's pane-only selections through xterm's public OSC 52 parser API and write them to the browser
+// Receive hc-tui's pane-only selections through xterm's public OSC 52 parser API and write them to the browser
 // clipboard. Best effort: a browser that blocks clipboard writes inside ingress simply keeps its own selection.
 export function installTerminalClipboard() {
   const frame = document.getElementById('frameTerminal');

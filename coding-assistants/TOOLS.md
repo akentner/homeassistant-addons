@@ -5,12 +5,13 @@ Persistent storage is at `/data`.
 
 ## Terminal & Navigation
 
-- `herdr` — terminal workspace manager for coding agents (workspaces, tabs, panes, mouse support); SSH and the web
-  terminal attach to ONE shared session. Default prefix `ctrl+b`: `prefix+q` detaches without stopping anything,
-  `prefix+?` shows help. From inside a pane, the `herdr pane` and `herdr agent` commands control neighbouring panes and
-  agents (`herdr --skill` prints the agent skill file)
-- herdr plugins (subagent-watch, claude-limits, web-service) are linked but not configured; `herdr plugin list` shows
-  them and `herdr plugin action invoke ID` runs an action. Configuration is opt-in and described in the add-on's DOCS.md
+- `hc` (herdr-core) — runs programs and coding agents in terminals that stay alive after you leave: `hc run`, `hc ls`,
+  `hc attach`, `hc read`, `hc send`, `hc wait`; `hc --skill` prints the agent skill file. From inside a terminal,
+  `hc run --bg <cmd>` starts a worker agent in a new terminal and `hc read <terminal>` / `hc send <terminal> <text>`
+  talk to it
+- `hc-tui` — terminal UI for hc (spaces, tabs, split panes, mouse support); SSH and the web terminal attach to ONE
+  shared session through it. Default prefix `ctrl+b`: `prefix+q` detaches without stopping anything, `prefix+?` shows
+  help, `prefix+[` is copy mode
 - `zoxide` — frecency-based smart `cd`; use `z <partial>` instead of `cd`
 - `yazi` / `ya` — terminal file manager
 - `direnv` — auto-loads `.envrc` per directory
