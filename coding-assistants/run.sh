@@ -130,7 +130,7 @@ PYEOF
 bashio::log.info "Updated tool context in Claude Code CLAUDE.md and Codex AGENTS.md"
 
 # Write MOTD with current addon version and tool versions (absolute launcher path: PATH is not extended yet)
-ADDON_VERSION=$(bashio::addon.version)
+ADDON_VERSION=$(bashio::app.version 2>/dev/null || bashio::addon.version 2>/dev/null || echo unknown)
 CLAUDE_VERSION=$(/root/.local/bin/claude --version 2>/dev/null | head -n 1 | cut -d' ' -f1) || true
 HC_BIN_VERSION=$(hc --version 2>/dev/null | head -n 1 | cut -d' ' -f2) || true
 HC_TUI_BIN_VERSION=$(hc-tui --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1) || true

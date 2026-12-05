@@ -7,6 +7,16 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-16] - 2026-12-05
+
+### Fixed
+
+- **SSH sessions find the hc core socket.** `sshd_config` now sets `HC_SOCKET=/run/hc/core.sock` next to
+  `XDG_STATE_HOME` in the same `SetEnv` line. Before, a non-interactive `ssh … hc connect` (e.g. from herdr-app) looked
+  for the socket under `/data/.local/state` and the machine showed up as unreachable.
+- **No more `bashio::addon.version is deprecated` warning at start.** `run.sh` uses `bashio::app.version` and falls back
+  to `bashio::addon.version`, then `unknown`.
+
 ## [1.3.3-15] - 2026-12-05
 
 ### Added
