@@ -262,7 +262,6 @@ nested shells from attaching again.
 | `claude`       | Claude Code            |
 | `opencode`     | OpenCode AI agent      |
 | `codex`        | OpenAI Codex CLI       |
-| `copilot`      | GitHub Copilot CLI     |
 | `git`, `gh`    | Git + GitHub CLI       |
 | `jq`, `yq`     | JSON / YAML query      |
 | `rg`           | ripgrep — fast search  |

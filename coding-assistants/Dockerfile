@@ -334,9 +334,11 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
     && "$1" --version \
     && rm -rf /root/.local/bin/claude /root/.local/share/claude /root/.claude /root/.claude.json
 
-# OpenCode + GitHub Copilot CLI + fx JSON viewer + MariaDB/MySQL MCP server via npm
+# fx JSON viewer + MariaDB/MySQL MCP server (backs the mariadb-<name> wrappers of Claude Code and Codex) via npm; the
+# npm cache stays out of the layer
 # hadolint ignore=DL3016
-RUN npm install -g @github/copilot fx mcp-server-mysql
+RUN npm install -g fx mcp-server-mysql \
+    && rm -rf /root/.npm
 
 # OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like the tools above: ARG defaults are
 # mirrored 1:1 in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag

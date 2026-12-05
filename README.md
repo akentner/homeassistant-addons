@@ -251,10 +251,10 @@ TLS for production use.
 
 ![Supports amd64 and aarch64 Architectures][amd64-shield] ![Supports amd64 and aarch64 Architectures][aarch64-shield]
 
-_Terminal with Claude Code, OpenCode and GitHub Copilot CLI in hc sessions — accessible via SSH and web terminal._
+_Terminal with Claude Code, OpenCode and OpenAI Codex in hc sessions — accessible via SSH and web terminal._
 
-Pre-alpha developer add-on that bundles Claude Code, OpenCode and the GitHub Copilot CLI into a single container exposed
-via SSH, a web terminal and the Ovis web UI, with sessions managed by herdr-core (hc). Designed for Home Assistant OS /
+Pre-alpha developer add-on that bundles Claude Code, OpenCode and OpenAI Codex into a single container exposed via SSH,
+a web terminal and the Ovis web UI, with sessions managed by herdr-core (hc). Designed for Home Assistant OS /
 Supervised installations where installing these tools on the host is not practical.
 
 **Status:** Pre-alpha — APIs and configuration may change without notice.
