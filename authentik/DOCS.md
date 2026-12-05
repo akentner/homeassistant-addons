@@ -2,17 +2,17 @@
 
 ## Add-on Options
 
-| Option                   | Default         | Description                                         |
-| ------------------------ | --------------- | --------------------------------------------------- |
-| `log_level`              | `info`          | Log verbosity: `debug`, `info`, `warning`, `error`  |
-| `timezone`               | `Europe/Berlin` | Timezone for authentik and the bundled database     |
-| `disable_startup_wizard` | `false`         | Skip the first-start setup wizard                   |
-| `email_host`             | _(empty)_       | SMTP server hostname — leave empty to disable email |
-| `email_port`             | `587`           | SMTP port                                           |
-| `email_from`             | _(empty)_       | Sender address for outgoing email                   |
-| `email_username`         | _(empty)_       | SMTP authentication username                        |
-| `email_password`         | _(empty)_       | SMTP authentication password                        |
-| `email_use_tls`          | `true`          | Use STARTTLS for SMTP                               |
+| Option                   | Default         | Description                                          |
+| ------------------------ | --------------- | ---------------------------------------------------- |
+| `log_level`              | `info`          | Log verbosity: `debug`, `info`, `warning`, `error`   |
+| `timezone`               | `Europe/Berlin` | Timezone for authentik and the bundled database      |
+| `disable_startup_wizard` | `false`         | Skip the first-start setup wizard                    |
+| `email_host`             | _(empty)_       | SMTP server hostname — leave empty to disable email  |
+| `email_port`             | `587`           | SMTP port                                            |
+| `email_from`             | _(empty)_       | Sender address for outgoing email                    |
+| `email_username`         | _(empty)_       | SMTP authentication username                         |
+| `email_password`         | _(empty)_       | SMTP password (password field, masked in UI and API) |
+| `email_use_tls`          | `true`          | Use STARTTLS for SMTP                                |
 
 ## Bundled Services
 
