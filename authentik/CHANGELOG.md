@@ -1,3 +1,8 @@
+## 2026.11.0-1
+
+- Security: `email_password` is a `password` field now, so the Supervisor API no longer returns it in clear text
+- Breaking: the UI masks the field; the stored value is unchanged and needs no migration (check in YAML mode)
+
 See https://docs.goauthentik.io/docs/releases/2026.11
 
 ## What's Changed
