@@ -258,10 +258,15 @@ RUN curl -fsSL https://bun.sh/install | bash \
 # with rev-parse.
 # The ARG default is mirrored 1:1 in build.yaml (verify scenario `drift`). Return to an upstream release once the base
 # path lands there (issue devswha/ovis#5316). Built with Bun (already installed above): dev dependencies only for the
-# Vite build, then a production-only install; the Bun cache, .git and everything the server does not read at runtime
-# (docs, sites, the desktop/phone apps, the Rust crates) are removed in the same layer. server/ and shared/ import a few
-# files from scripts/, src/, skills/ and integrations/, so those stay.
+# Vite build, then a production-only install; the Bun cache, .git and the parts of the repository the server does not
+# read (docs, sites, the desktop/phone apps, the Rust crates) are removed in the same layer. ovis-prune.py then trims
+# the rest by reachability: it bundles every entry Ovis can start (`bun build --metafile`), deletes tests, fixtures,
+# fakes, dev-only regression scripts, src/ files and node_modules packages that nothing reachable uses (server/ and
+# shared/ import a few files from scripts/ and integrations/; src/ is only needed for a handful of files of the plugin
+# CLI, the UI itself is the built dist/), and bundles again to prove that every import still resolves. The checkout
+# shrinks from ~415 MB to ~80 MB.
 ARG OVIS_REF=b8548237e09ab531a5f5c6679c1d0d6a01487cec
+COPY ovis-prune.py /tmp/ovis-prune.py
 # hadolint ignore=DL3003
 RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
     && mkdir -p /opt/ovis && cd /opt/ovis \
@@ -276,6 +281,8 @@ RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
     && rm -rf node_modules \
     && bun install --frozen-lockfile --production \
     && rm -rf .git docs site ovis-site crates push-relay app patches /tmp/bun-cache /root/.bun/install/cache \
+    && python3 /tmp/ovis-prune.py /opt/ovis \
+    && rm -f /tmp/ovis-prune.py \
     && test -f server/index.ts
 
 # graphify — knowledge graph skill for AI coding assistants
