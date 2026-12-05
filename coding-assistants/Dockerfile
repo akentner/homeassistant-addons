@@ -286,7 +286,7 @@ RUN uv tool install graphifyy
 # The binary is placed where the official installer (and `opencode upgrade`) writes it, $HOME/.opencode/bin, and a copy is
 # stashed at /opt/opencode-initial/ so run.sh can seed it into the persistent /data volume (only when it is newer than
 # what is persisted); user-initiated upgrades persist across container rebuilds.
-ARG OPENCODE_VERSION=2.4.4
+ARG OPENCODE_VERSION=2.4.5
 ARG OPENCODE_SHA256_X86_64=c70a43cb2fbbf9724aaba2c7fa47124f5af434f382083fab01508e08ed51c93c
 ARG OPENCODE_SHA256_AARCH64=dabc62db332545a43a8fa176fefd99294527ddf44d882772a6a9b527430a2e9a
 RUN ARCH=$(uname -m) \
