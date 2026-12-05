@@ -38,7 +38,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
 # only); the ARG defaults are mirrored 1:1 in build.yaml (verify scenario `drift`). Renovate bumps the *_VERSION values;
 # on Renovate PRs the workflow refresh-pins.yml refreshes the digests (internal/refresh-pins-ci.sh, which runs
 # internal/update-*-pins.sh) and pushes to the branch; run that script by hand only for non-Renovate bumps. A digest
-# mismatch fails the build.
+# mismatch fails the build. Codex, hc-tui and hc are SEEDS: `tool-update` installs newer releases at runtime under /data,
+# which win at every start while they are newer than the version pinned here (see tool-update and DOCS.md).
 
 # yq — not in Debian repos, install from GitHub
 ARG YQ_VERSION=4.54.3
@@ -53,8 +54,8 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
     && ln -sf /root/.local/bin/uv /usr/local/bin/uv \
     && ln -sf /root/.local/bin/uvx /usr/local/bin/uvx
 
-# Python packages via uv
-RUN uv pip install --system --break-system-packages \
+# Python packages via uv. UV_NO_CACHE (this RUN only, not ENV) keeps the wheel cache (~300 MB) out of the layer.
+RUN UV_NO_CACHE=1 uv pip install --system --break-system-packages \
     httpie websockets pyyaml python-dotenv paho-mqtt \
     mycli pymysql cryptography
 
@@ -150,7 +151,11 @@ RUN curl -fsSL \
     && chmod +x /usr/local/bin/fff-mcp
 
 # MCP2ZigBee2MQTT — Zigbee2MQTT MCP server for AI assistants (TypeScript, no releases — build from main)
-# g++ is the only extra build dep (python3 and make are already installed above)
+# g++ is the only extra build dep (python3 and make are already installed above). The final layer must hold nothing but
+# the built server: g++ is purged again, and everything the build leaves behind outside /opt/mcp2zigbee2mqtt is removed
+# in the same RUN (npm cache ~80 MB, node-gyp's Node headers ~60 MB, V8 compile cache). better-sqlite3 is compiled from
+# source here; only its .node binary is loaded at runtime, so its vendored SQLite sources and the object files of the
+# build are dropped. The final check opens an in-memory database through the compiled binding.
 # hadolint ignore=DL3003,DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends g++ \
     && mkdir -p /opt/mcp2zigbee2mqtt \
@@ -159,9 +164,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends g++ \
     && (cd /opt/mcp2zigbee2mqtt \
         && npm install \
         && npm run build \
-        && npm prune --omit=dev) \
+        && npm prune --omit=dev \
+        && test -f node_modules/better-sqlite3/build/Release/better_sqlite3.node \
+        && rm -rf node_modules/better-sqlite3/deps node_modules/better-sqlite3/src \
+            node_modules/better-sqlite3/build/Release/obj* node_modules/better-sqlite3/build/Release/.deps \
+            node_modules/better-sqlite3/build/deps node_modules/better-sqlite3/build/Makefile \
+            node_modules/better-sqlite3/build/*.target.mk node_modules/better-sqlite3/build/gyp-mac-tool \
+        && node -e "new (require('better-sqlite3'))(':memory:').close()") \
     && apt-get purge -y --auto-remove g++ \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache/node-gyp /tmp/node-compile-cache
 
 # eza — modern ls replacement, glibc build for Debian
 ARG EZA_VERSION=0.23.5
@@ -256,10 +267,15 @@ RUN curl -fsSL https://bun.sh/install | bash \
 # with rev-parse.
 # The ARG default is mirrored 1:1 in build.yaml (verify scenario `drift`). Return to an upstream release once the base
 # path lands there (issue devswha/ovis#5316). Built with Bun (already installed above): dev dependencies only for the
-# Vite build, then a production-only install; the Bun cache, .git and everything the server does not read at runtime
-# (docs, sites, the desktop/phone apps, the Rust crates) are removed in the same layer. server/ and shared/ import a few
-# files from scripts/, src/, skills/ and integrations/, so those stay.
+# Vite build, then a production-only install; the Bun cache, .git and the parts of the repository the server does not
+# read (docs, sites, the desktop/phone apps, the Rust crates) are removed in the same layer. ovis-prune.py then trims
+# the rest by reachability: it bundles every entry Ovis can start (`bun build --metafile`), deletes tests, fixtures,
+# fakes, dev-only regression scripts, src/ files and node_modules packages that nothing reachable uses (server/ and
+# shared/ import a few files from scripts/ and integrations/; src/ is only needed for a handful of files of the plugin
+# CLI, the UI itself is the built dist/), and bundles again to prove that every import still resolves. The checkout
+# shrinks from ~415 MB to ~80 MB.
 ARG OVIS_REF=b8548237e09ab531a5f5c6679c1d0d6a01487cec
+COPY ovis-prune.py /tmp/ovis-prune.py
 # hadolint ignore=DL3003
 RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
     && mkdir -p /opt/ovis && cd /opt/ovis \
@@ -274,38 +290,12 @@ RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
     && rm -rf node_modules \
     && bun install --frozen-lockfile --production \
     && rm -rf .git docs site ovis-site crates push-relay app patches /tmp/bun-cache /root/.bun/install/cache \
+    && python3 /tmp/ovis-prune.py /opt/ovis \
+    && rm -f /tmp/ovis-prune.py \
     && test -f server/index.ts
 
-# graphify — knowledge graph skill for AI coding assistants
-RUN uv tool install graphifyy
-
-# opencode 2 — pinned release binary (glibc build, runs on Bookworm). The 1.x installer (opencode.ai/install) refuses
-# 2.x, so the binary is fetched from the GitHub release instead. The ARG defaults are mirrored 1:1 in build.yaml
-# (verify scenario `drift`); the digests are the GitHub release asset digests of tag v<version>. Renovate bumps
-# OPENCODE_VERSION only: refresh the digests with internal/update-opencode-pins.sh.
-# The binary is placed where the official installer (and `opencode upgrade`) writes it, $HOME/.opencode/bin, and a copy is
-# stashed at /opt/opencode-initial/ so run.sh can seed it into the persistent /data volume (only when it is newer than
-# what is persisted); user-initiated upgrades persist across container rebuilds.
-ARG OPENCODE_VERSION=2.4.4
-ARG OPENCODE_SHA256_X86_64=c70a43cb2fbbf9724aaba2c7fa47124f5af434f382083fab01508e08ed51c93c
-ARG OPENCODE_SHA256_AARCH64=dabc62db332545a43a8fa176fefd99294527ddf44d882772a6a9b527430a2e9a
-RUN ARCH=$(uname -m) \
-    && case "${ARCH}" in \
-        x86_64) OPENCODE_ASSET="opencode-linux-x64"; OPENCODE_SHA256="${OPENCODE_SHA256_X86_64}" ;; \
-        aarch64) OPENCODE_ASSET="opencode-linux-arm64"; OPENCODE_SHA256="${OPENCODE_SHA256_AARCH64}" ;; \
-        *) echo "opencode: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
-    esac \
-    && mkdir -p /tmp/opencode /root/.opencode/bin /opt/opencode-initial \
-    && curl -fsSL \
-        "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${OPENCODE_ASSET}.tar.gz" \
-        -o /tmp/opencode/opencode.tar.gz \
-    && echo "${OPENCODE_SHA256}  /tmp/opencode/opencode.tar.gz" | sha256sum -c - \
-    && tar xzf /tmp/opencode/opencode.tar.gz -C /tmp/opencode \
-    && install -m 0755 /tmp/opencode/opencode /root/.opencode/bin/opencode \
-    && cp /root/.opencode/bin/opencode /opt/opencode-initial/opencode \
-    && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode \
-    && rm -rf /tmp/opencode \
-    && [ "$(opencode --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1)" = "${OPENCODE_VERSION}" ]
+# graphify — knowledge graph skill for AI coding assistants (no uv cache in the layer)
+RUN UV_NO_CACHE=1 uv tool install graphifyy
 
 # Claude Code — native installer (no Node dependency). The installer places the versioned binary in
 # /root/.local/share/claude/versions/<ver> and a launcher symlink in /root/.local/bin/claude; both are moved out
@@ -325,9 +315,11 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
     && "$1" --version \
     && rm -rf /root/.local/bin/claude /root/.local/share/claude /root/.claude /root/.claude.json
 
-# OpenCode + GitHub Copilot CLI + fx JSON viewer + MariaDB/MySQL MCP server via npm
+# fx JSON viewer + MariaDB/MySQL MCP server (backs the mariadb-<name> wrappers of Claude Code and Codex) via npm; the
+# npm cache stays out of the layer
 # hadolint ignore=DL3016
-RUN npm install -g @github/copilot fx mcp-server-mysql
+RUN npm install -g fx mcp-server-mysql \
+    && rm -rf /root/.npm
 
 # OpenAI Codex CLI — complete musl release package (no Node needed). Pinned like the tools above: ARG defaults are
 # mirrored 1:1 in build.yaml (verify scenario `drift`); the digests are the GitHub release asset digests of tag
@@ -380,6 +372,10 @@ RUN mkdir -p /run/sshd
 # Kept next to the end of the file on purpose: a change here must not invalidate the download layers above.
 COPY coding-assistants-attach /usr/local/bin/coding-assistants-attach
 RUN chmod +x /usr/local/bin/coding-assistants-attach
+
+# tool-update — runtime updates of Codex, hc-tui and hc (the pinned versions above are the seeds; see the script header)
+COPY tool-update /usr/local/bin/tool-update
+RUN chmod +x /usr/local/bin/tool-update
 
 ARG BUILD_ARCH
 ARG BUILD_DATE

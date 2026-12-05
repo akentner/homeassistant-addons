@@ -11,7 +11,6 @@ export default {
   "ca.info.terminal": "Webterminal",
   "ca.info.terminal.detail": "Gemeinsame hc-Sitzung (hc-tui) über Home-Assistant-Ingress",
   "ca.info.services.detail": "Ovis-Weboberfläche für die hc-Terminals und Agenten; Anmeldung mit dem Token aus der Add-on-Option ovis_token (oder /data/.ovis-token)",
-  "ca.info.opencode.detail": "Öffnet separat auf Port 4096; Anmeldung über die Add-on-Option opencode_password",
   "ca.info.ssh.detail": "Gemeinsame hc-Sitzung (hc-tui); veröffentlichter Port in den Netzwerkeinstellungen des Add-ons",
   "ca.info.repository": "Quellcode-Repository",
   "ca.info.docs": "Konfigurationsdokumentation",

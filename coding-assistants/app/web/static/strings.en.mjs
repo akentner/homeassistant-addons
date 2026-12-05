@@ -11,7 +11,6 @@ export default {
   "ca.info.terminal": "Web terminal",
   "ca.info.terminal.detail": "Shared hc session (hc-tui) through Home Assistant ingress",
   "ca.info.services.detail": "Ovis web interface for the hc terminals and agents; sign in with the token from the ovis_token add-on option (or /data/.ovis-token)",
-  "ca.info.opencode.detail": "Opens separately on port 4096; authentication uses the opencode_password add-on option",
   "ca.info.ssh.detail": "Shared hc session (hc-tui); published port configured in the add-on network settings",
   "ca.info.repository": "Source repository",
   "ca.info.docs": "Configuration documentation",

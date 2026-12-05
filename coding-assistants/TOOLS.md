@@ -60,20 +60,22 @@ Persistent storage is at `/data`.
 
 ## AI & MCP
 
+- `tool-update [codex|hc-tui|hc|all] [--check]` — update Codex, hc-tui and hc at runtime (no add-on update); `--check`
+  shows installed vs. latest, `--rollback codex|hc-tui` goes back. `hc` restarts its core, terminals and programs keep
+  running. Updates live under `/data` and win over the image while newer
 - `claude` — Claude Code CLI (native installer; updates itself, `claude update`). Auth through the add-on options
   `claude_code_oauth_token` / `anthropic_api_key` or interactively with `claude login`; MCP servers from the add-on
   options are registered for it at user scope
-- `opencode` — OpenCode 2 AI CLI (`opencode upgrade` updates it persistently); MCP servers live under `mcp.servers` in
-  `~/.config/opencode/opencode.json`
-- `codex` — OpenAI Codex CLI (static binary, state in `CODEX_HOME=/data/.codex`; `/root/.codex` is a symlink to it).
-  Login with `codex login --device-auth` or the add-on option `openai_api_key`. MCP servers (`mcp_servers` option,
-  Zigbee2MQTT, `mariadb-<name>`) are merged into `~/.codex/config.toml` on every start; your own entries win
-- `gh copilot` — GitHub Copilot CLI (`gh copilot suggest`, `gh copilot explain`)
-- `fff-mcp` — fast file search MCP server (auto-registered in OpenCode via the `mcp_servers:` config block)
-- `node /opt/mcp2zigbee2mqtt/dist/index.js` — Zigbee2MQTT MCP server; auto-registered in OpenCode when the
+- `codex` — OpenAI Codex CLI (static binary, update with `tool-update codex`, state in `CODEX_HOME=/data/.codex`;
+  `/root/.codex` is a symlink to it). Login with `codex login --device-auth` or the add-on option `openai_api_key`. MCP
+  servers (`mcp_servers` option, Zigbee2MQTT, `mariadb-<name>`) are merged into `~/.codex/config.toml` on every start;
+  your own entries win
+- `fff-mcp` — fast file search MCP server (auto-registered for Claude Code and Codex via the `mcp_servers:` config
+  block)
+- `node /opt/mcp2zigbee2mqtt/dist/index.js` — Zigbee2MQTT MCP server; auto-registered for Claude Code and Codex when the
   `zigbee2mqtt.enabled` option is on
 - `mcp-server-mysql` (`mariadb-<name>` wrapper auto-registered when the `mycli:` config block is active) — MariaDB/MySQL
-  MCP server for SQL queries from OpenCode. Each configured connection gets its own wrapper at
+  MCP server for SQL queries from Claude Code and Codex. Each configured connection gets its own wrapper at
   `/usr/local/bin/mariadb-<name>` with `MYSQL_HOST/PORT/USER/PASSWORD/DATABASE` baked in. Connection details persist
   across container rebuilds via `/data/.myclirc` (chmod 600).
 
@@ -96,7 +98,8 @@ Persistent storage is at `/data`.
   **Assistant integration (once per workspace, not at build time):**
 
   ```sh
-  graphify opencode install   # writes AGENTS.md directive
+  graphify claude install     # CLAUDE.md section + PreToolUse hook
+  graphify codex install      # AGENTS.md section
   ```
 
   After that the assistant reads `graphify-out/GRAPH_REPORT.md` automatically before file searches.

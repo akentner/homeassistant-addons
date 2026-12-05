@@ -1,7 +1,7 @@
 #!/bin/bash
 # Refresh every SHA256 pin of the coding-assistants add-on on a Renovate branch (used by
 # .github/workflows/refresh-pins.yml, runnable locally). Renovate only bumps the *_VERSION values in build.yaml; this
-# script (idempotent) runs the four pin scripts, checks the Dockerfile/build.yaml mirror (scenario `drift`) and, when
+# script (idempotent) runs the pin scripts, checks the Dockerfile/build.yaml mirror (scenario `drift`) and, when
 # the PR carries version bumps relative to BASE_REF and has no add-on version bump yet, bumps the add-on subpatch
 # (make update-version --no-tag equivalent) and adds a CHANGELOG entry.
 #
@@ -15,7 +15,6 @@ ADDON="coding-assistants"
 
 internal/update-tool-pins.sh
 internal/update-codex-pins.sh
-internal/update-opencode-pins.sh
 internal/update-hc-pins.sh
 internal/verify-coding-assistants.sh drift
 

@@ -22,7 +22,7 @@
 #   claude-auth      claude_code_oauth_token / anthropic_api_key exported into the ttyd process environment only
 #                    when set and non-empty; never written to profile files or logs
 #   mcp-servers      `mcp_servers` option merged into /data/.claude.json `.mcpServers` (existing entries win, other
-#                    keys survive, a corrupt file is never clobbered, no secret in the log); OpenCode unchanged
+#                    keys survive, a corrupt file is never clobbered, no secret in the log)
 #   mcp-integrations zigbee2mqtt (explicit env) and mariadb-<name> wrapper entries in .mcpServers, user edits win
 #                    across a container re-creation, no MQTT/database secret in either container log
 #   drift            (static, no Docker) build.yaml args mirror the Dockerfile ARG defaults 1:1; a deliberately
@@ -44,6 +44,17 @@
 #                    kill) with Ovis running
 #   surface          versions.json carries claude, hc and hc-tui, MOTD shows them, info.html has the version rows,
 #                    backup_exclude lists the hc runtime files, no previous-multiplexer text in TOOLS.md/info.html
+#   tools-boot       runtime updates, start side: the image's Codex/hc-tui/hc are active on a fresh volume; a persisted
+#                    version strictly newer than the image survives the next start (and the core runs on it), an older
+#                    or dangling one never wins (no downgrade, pointers corrected, stale versions pruned); codex, hc and
+#                    hc-tui resolve to the same file in ssh, ssh -tt, login bash/fish, ttyd, Ovis and an hc terminal
+#   tools-update     tool-update against a stub release host on the private network: --check changes nothing, a wrong or
+#                    missing checksum aborts with the install untouched, the right one installs (all Codex launchers,
+#                    versions.json, MOTD), rollback and roll-forward, at most two versions, no downgrade; hc: a release of
+#                    another protocol generation is refused, `tool-update hc` restarts the core while the terminal and
+#                    its program keep running, the core keeps the marker and the add-on environment and the watchdog does
+#                    not replace it (also after a bare `hc update` inside a terminal), a bare update to another version
+#                    is persisted; everything survives a container re-creation
 #   docs             (static, no Docker) DOCS.md carries the headings, commands and paths of the add-on, the removed
 #                    herdr plugins and web service are gone from the Dockerfile, build.yaml, config.yaml and nginx.conf,
 #                    and the add-on documentation (DOCS.md without its migration section, README.md, the root README
@@ -92,8 +103,8 @@ declare -A CA_OPTS=()
 declare -A CA_EXTRA=()
 
 # Registered scenarios: NAME -> function scenario_<NAME with - replaced by _>
-SCENARIOS=(claude-launcher claude-state claude-auth codex-state opencode-state mcp-servers mcp-integrations drift hc-core hc-attach ovis
-    surface docs)
+SCENARIOS=(claude-launcher claude-state claude-auth codex-state mcp-servers mcp-integrations drift hc-core hc-attach ovis
+    surface tools-boot tools-update docs)
 # Scenarios that need neither Docker nor the image: when only these are selected the image build is skipped.
 STATIC_SCENARIOS=(drift docs)
 
@@ -628,91 +639,6 @@ scenario_codex_state() {
 }
 
 # =============================================================================
-# Scenario opencode-state
-# =============================================================================
-CA_OC_PASSWORD_FIXTURE="verify-opencode-password"
-
-# oc_stub_version NAME VERSION -- (the running binary is removed first: writing to it fails with ETXTBSY) executable stub "opencode" in the persistent bin dir that only answers --version
-oc_stub_version() {
-    # shellcheck disable=SC2016
-    ca_exec "$1" sh -c 'rm -f /data/opencode/bin/opencode \
-        && printf "#!/bin/sh\necho \"opencode v%s\"\n" "$1" > /data/opencode/bin/opencode \
-        && chmod +x /data/opencode/bin/opencode' sh "$2"
-}
-
-# oc_api_status NAME [USER:PASSWORD] -- HTTP status of /api/info on the opencode server
-oc_api_status() {
-    local auth=()
-    [[ -n "${2:-}" ]] && auth=(-u "$2")
-    ca_exec "$1" curl -s -m 5 -o /dev/null -w '%{http_code}' "${auth[@]}" http://127.0.0.1:4096/api/info
-}
-
-scenario_opencode_state() {
-    local data opts want got pw
-
-    want="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "OPENCODE_VERSION" { print $2 }')"
-
-    # Container A: persisted OpenCode 1 binary and a legacy flat opencode.json, password from the option
-    data="${SCRATCH_DIR}/oc-a/data"
-    mkdir -p "${data}/opencode/bin" "${data}/.config/opencode"
-    opts="${data}/options.json"
-    write_options "${opts}" ".opencode_password=\"${CA_OC_PASSWORD_FIXTURE}\"
-        | .mcp_servers=[{name:\"fff\",type:\"stdio\",command:\"/usr/local/bin/fff-mcp\"}]"
-    printf '#!/bin/sh\necho 1.19.5\n' >"${data}/opencode/bin/opencode"
-    chmod +x "${data}/opencode/bin/opencode"
-    printf '{"mcp":{"legacy":{"type":"local","command":["/bin/true"],"enabled":false}}}\n' \
-        >"${data}/.config/opencode/opencode.json"
-    start_ca oc-a "${data}" "${opts}"
-    wait_ca oc-a || return 0
-
-    got="$(ca_exec oc-a opencode --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
-    assert_eq "persisted OpenCode 1.19.5 was replaced by the image seed" "${got}" "${want}"
-    assert_eq "/root/.opencode/bin points to /data/opencode/bin" "$(ca_exec oc-a readlink /root/.opencode/bin)" \
-        "/data/opencode/bin"
-    json_check "legacy flat mcp entry moved to mcp.servers with disabled" \
-        "$(ca_exec oc-a cat /data/.config/opencode/opencode.json)" \
-        '.mcp.servers.legacy.disabled == true and (.mcp.servers.legacy | has("enabled") | not) and (.mcp | has("legacy") | not)'
-    json_check "mcp_servers option registered under mcp.servers" \
-        "$(ca_exec oc-a cat /data/.config/opencode/opencode.json)" '.mcp.servers.fff.command == ["/usr/local/bin/fff-mcp"]'
-    assert_eq "server without credentials answers 401" "$(oc_api_status oc-a)" "401"
-    assert_eq "server accepts the option password (user opencode)" \
-        "$(oc_api_status oc-a "opencode:${CA_OC_PASSWORD_FIXTURE}")" "200"
-    assert_eq "no generated password file when the option is set" \
-        "$(ca_exec oc-a sh -c 'test -e /data/.opencode-password && echo yes || echo no')" "no"
-    assert_eq "password value is absent from the container log" \
-        "$(ca_logs oc-a | grep -c -e "${CA_OC_PASSWORD_FIXTURE}" || true)" "0"
-    assert_eq "password value is absent from /etc/profile.d/00-coding-assistants.sh" \
-        "$(ca_count oc-a "${CA_OC_PASSWORD_FIXTURE}" /etc/profile.d/00-coding-assistants.sh)" "0"
-
-    # Restart: a persisted version newer than the seed is kept, the mcp migration is idempotent
-    oc_stub_version oc-a 99.0.0
-    restart_ca oc-a
-    wait_ca oc-a || return 0
-    assert_eq "newer persisted version 99.0.0 is kept" \
-        "$(ca_exec oc-a opencode --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" "99.0.0"
-    json_check "mcp.servers unchanged after a restart" "$(ca_exec oc-a cat /data/.config/opencode/opencode.json)" \
-        '.mcp.servers | keys == ["fff", "legacy"]'
-
-    # Container B: no option -- a generated password is persisted (mode 600) and works, and stays stable on restart
-    docker rm -f "$(ca_cname oc-a)" >/dev/null 2>&1
-    data="${SCRATCH_DIR}/oc-b/data"
-    mkdir -p "${data}"
-    opts="${data}/options.json"
-    write_options "${opts}"
-    start_ca oc-b "${data}" "${opts}"
-    wait_ca oc-b || return 0
-    pw="$(ca_exec oc-b cat /data/.opencode-password)"
-    assert_match "generated password is non-empty" "${pw}" '^[A-Za-z0-9]{16,}$'
-    assert_eq "generated password file mode is 600" "$(ca_exec oc-b stat -c %a /data/.opencode-password)" "600"
-    assert_eq "server accepts the generated password" "$(oc_api_status oc-b "opencode:${pw}")" "200"
-    assert_eq "generated password is not in the container log" \
-        "$(ca_logs oc-b | grep -c -e "${pw}" || true)" "0"
-    restart_ca oc-b
-    wait_ca oc-b || return 0
-    assert_eq "generated password is stable across a restart" "$(ca_exec oc-b cat /data/.opencode-password)" "${pw}"
-}
-
-# =============================================================================
 # Scenario mcp-servers
 # =============================================================================
 # Fixture values deliberately do not look like real credentials (keeps secret scanners quiet).
@@ -734,7 +660,7 @@ json_check() {
 ca_sha256() { ca_exec "$1" sha256sum "$2" | cut -d' ' -f1; }
 
 scenario_mcp_servers() {
-    local data opts cj oc logs seed_sha
+    local data opts cj logs seed_sha
 
     # Container A: pre-seeded Claude state with a user-edited ha-mcp entry
     data="${SCRATCH_DIR}/mcp-a/data"
@@ -756,12 +682,6 @@ scenario_mcp_servers() {
             '.mcpServers["with-extras"].args == ["/opt/x/index.js","--flag"] and .mcpServers["with-extras"].env.API_KEY == "verify-api-key"'
         assert_ok "A: /root/.claude.json is still a symlink" ca_exec mcp-a test -L /root/.claude.json
         assert_eq "A: /data/.claude.json mode is 600" "$(ca_exec mcp-a stat -c %a /data/.claude.json)" "600"
-
-        oc="$(ca_exec mcp-a cat /data/.config/opencode/opencode.json)"
-        json_check "A: OpenCode still registers fff and with-extras" "${oc}" \
-            '.mcp.servers | has("fff") and has("with-extras")'
-        json_check "A: OpenCode still skips the http server" "${oc}" '.mcp.servers | has("ha-mcp") | not'
-        json_check "A: OpenCode fff command unchanged" "${oc}" '.mcp.servers.fff.command == ["/usr/local/bin/fff-mcp"]'
 
         logs="$(ca_logs mcp-a)"
         assert_eq "A: no MCP secret in the container log" \
@@ -808,7 +728,7 @@ CA_MQTT_PASS_FIXTURE="verify-mqtt-pass"
 CA_DB_PASS_FIXTURE="verify-db-pass"
 
 scenario_mcp_integrations() {
-    local data opts cj oc logs1 logs2
+    local data opts cj logs1 logs2
     data="${SCRATCH_DIR}/mcpi/data"
     mkdir -p "${data}"
     opts="${data}/options.json"
@@ -839,10 +759,6 @@ scenario_mcp_integrations() {
             ".mcpServers[\"mariadb-${conn}\"].type == \"stdio\" and .mcpServers[\"mariadb-${conn}\"].command == \"/usr/local/bin/mariadb-${conn}\""
         assert_ok "wrapper script mariadb-${conn} exists and is executable" ca_exec mcpi test -x "/usr/local/bin/mariadb-${conn}"
     done
-
-    oc="$(ca_exec mcpi cat /data/.config/opencode/opencode.json)"
-    json_check "OpenCode still has zigbee2mqtt and both mariadb entries" "${oc}" \
-        '.mcp.servers | has("zigbee2mqtt") and has("mariadb-homeassistant") and has("mariadb-analytics")'
 
     # User edits win across a container re-creation (written through a temp file + cp, like run.sh does)
     ca_exec mcpi sh -c 'jq ".mcpServers[\"mariadb-analytics\"].command = \"user-edited\"
@@ -1677,6 +1593,555 @@ scenario_docs() {
     else
         fail "negative control: a mention inside the migration section was reported"
     fi
+}
+
+# =============================================================================
+# Scenarios tools-boot and tools-update (runtime updates of Codex, hc-tui and hc: tool-update)
+# =============================================================================
+TOOLS_STORE="/data/.local/share/coding-assistants-tools"
+TOOLS_REL_DIR="${SCRATCH_DIR}/tools-rel"
+TOOLS_REL_PY="${SCRATCH_DIR}/tools_release_stub.py"
+TOOLS_REL_HOST=""
+
+# A stand-in for github.com and releases.herdr.dev: static files below TOOLS_REL_DIR, plus the `releases/latest`
+# redirect (target tag in <repo>/LATEST) and an empty page for `releases/tag/<tag>`.
+cat >"${TOOLS_REL_PY}" <<'PYEOF'
+import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = sys.argv[1]
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=ROOT, **kwargs)
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def special(self):
+        path = self.path.split("?", 1)[0]
+        if path.endswith("/releases/latest"):
+            repo = path[: -len("/releases/latest")]
+            with open(ROOT + repo + "/LATEST") as handle:
+                tag = handle.read().strip()
+            self.send_response(302)
+            self.send_header("Location", repo + "/releases/tag/" + tag)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        if "/releases/tag/" in path or path == "/ready":
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        return False
+
+    def do_GET(self):
+        if not self.special():
+            super().do_GET()
+
+    def do_HEAD(self):
+        if not self.special():
+            super().do_HEAD()
+
+
+ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+PYEOF
+
+# tools_release_stub_up NAME -- the release stub as a sidecar on the private network; sets TOOLS_REL_HOST
+tools_release_stub_up() {
+    local cname i
+    cname="$(ca_cname "$1")-rel"
+    mkdir -p "${TOOLS_REL_DIR}"
+    CONTAINERS+=("${cname}")
+    docker run -d --name "${cname}" --network "${NET_NAME}" --entrypoint python3 \
+        -v "${TOOLS_REL_PY}:/stub.py:ro" -v "${TOOLS_REL_DIR}:/srv:ro" "${IMAGE_NAME}" /stub.py /srv >/dev/null
+    TOOLS_REL_HOST="http://${cname}:8000"
+    for i in $(seq 1 30); do
+        ca_exec "$1" curl -fsS -o /dev/null "${TOOLS_REL_HOST}/ready" 2>/dev/null && return 0
+        sleep 1
+    done
+    fail "the release stub did not come up"
+    return 1
+}
+
+# rel_asset_row VERSION ASSET DIGEST -- one asset of GitHub's expanded_assets list (the digest follows the link)
+rel_asset_row() {
+    printf '<a href="/openai/codex/releases/download/rust-v%s/%s" rel="nofollow"><span>%s</span></a>\n' "$1" "$2" "$2"
+    [[ -z "$3" ]] || printf '<span class="Truncate-text">sha256:%s</span>\n' "$3"
+}
+
+# rel_codex VERSION [good|bad|none] -- a fake Codex package release (scripts that report VERSION). bad = the page lists a
+# wrong digest, none = the page lists no digest for the asset (decoy assets with digests surround it either way)
+rel_codex() {
+    local ver="$1" mode="${2:-good}" work="${SCRATCH_DIR}/tools-work/codex-$1" asset=codex-package-x86_64-unknown-linux-musl
+    local dl="${TOOLS_REL_DIR}/openai/codex/releases/download/rust-v$1" digest n
+    rm -rf "${work}" "${dl}"
+    mkdir -p "${work}/bin" "${work}/codex-resources" "${work}/codex-path" "${dl}" \
+        "${TOOLS_REL_DIR}/openai/codex/releases/expanded_assets"
+    for n in codex codex-code-mode-host codex-exec-server; do
+        printf '#!/bin/sh\necho "codex-cli %s"\n' "${ver}" >"${work}/bin/${n}"
+    done
+    printf '#!/bin/sh\necho "bubblewrap fake"\n' >"${work}/codex-resources/bwrap"
+    printf '#!/bin/sh\necho rg\n' >"${work}/codex-path/rg"
+    chmod +x "${work}"/bin/* "${work}/codex-resources/bwrap" "${work}/codex-path/rg"
+    printf '{"layoutVersion":1,"version":"%s","target":"x86_64-unknown-linux-musl","entrypoint":"bin/codex"}\n' "${ver}" \
+        >"${work}/codex-package.json"
+    tar czf "${dl}/${asset}.tar.gz" -C "${work}" .
+    digest="$(sha256sum "${dl}/${asset}.tar.gz" | cut -d' ' -f1)"
+    case "${mode}" in
+        bad) digest="$(printf 'not the package' | sha256sum | cut -d' ' -f1)" ;;
+        none) digest="" ;;
+    esac
+    {
+        rel_asset_row "${ver}" "codex-app-server-package-x86_64-unknown-linux-musl.tar.gz" \
+            "$(printf 'decoy-1' | sha256sum | cut -d' ' -f1)"
+        rel_asset_row "${ver}" "${asset}.tar.gz" "${digest}"
+        rel_asset_row "${ver}" "codex-package-x86_64-unknown-linux-musl.tar.zst" \
+            "$(printf 'decoy-2' | sha256sum | cut -d' ' -f1)"
+    } >"${TOOLS_REL_DIR}/openai/codex/releases/expanded_assets/rust-v${ver}"
+    printf 'rust-v%s\n' "${ver}" >"${TOOLS_REL_DIR}/openai/codex/LATEST"
+}
+
+# rel_hctui VERSION [good|bad|none] -- a fake hc-tui release (a script that reports VERSION) with sha256sums.txt
+rel_hctui() {
+    local ver="$1" mode="${2:-good}" work="${SCRATCH_DIR}/tools-work/hc-tui-$1" asset="hc-tui-$1-x86_64-unknown-linux-musl.tar.gz"
+    local dl="${TOOLS_REL_DIR}/followcat/hc-tui/releases/download/v$1" sum decoy
+    rm -rf "${work}" "${dl}"
+    mkdir -p "${work}" "${dl}"
+    printf '#!/bin/sh\necho "hc-tui %s"\n' "${ver}" >"${work}/hc-tui"
+    chmod +x "${work}/hc-tui"
+    tar czf "${dl}/${asset}" -C "${work}" hc-tui
+    sum="$(sha256sum "${dl}/${asset}" | cut -d' ' -f1)"
+    decoy="$(printf 'decoy' | sha256sum | cut -d' ' -f1)"
+    {
+        printf '%s  hc-tui-%s-aarch64-unknown-linux-musl.tar.gz\n' "${decoy}" "${ver}"
+        case "${mode}" in
+            good) printf '%s  %s\n' "${sum}" "${asset}" ;;
+            bad) printf '%s  %s\n' "${decoy}" "${asset}" ;;
+        esac
+        printf '%s  hc-tui-%s-x86_64-apple-darwin.tar.gz\n' "${decoy}" "${ver}"
+    } >"${dl}/sha256sums.txt"
+    printf 'v%s\n' "${ver}" >"${TOOLS_REL_DIR}/followcat/hc-tui/LATEST"
+}
+
+# rel_hc VERSION [GENERATION] -- an hc release served like releases.herdr.dev. The binary is the image's own hc with its
+# version string patched (same length), so hc update really swaps a working core. Needs TOOLS_HC_BASE (image's herdr-core).
+rel_hc() {
+    local ver="$1" gen="${2:-1}" work="${SCRATCH_DIR}/tools-work/hc-$1" want sha
+    want="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_VERSION" { print $2 }')"
+    rm -rf "${work}"
+    mkdir -p "${work}" "${TOOLS_REL_DIR}/core/${ver}"
+    LC_ALL=C sed "s/${want//./\\.}/${ver}/g" "${TOOLS_HC_BASE}" >"${work}/herdr-core"
+    chmod +x "${work}/herdr-core"
+    printf 'licence\n' >"${work}/LICENSE"
+    printf 'notices\n' >"${work}/THIRD-PARTY-NOTICES"
+    tar czf "${TOOLS_REL_DIR}/core/${ver}/herdr-core-linux-x86_64.tar.gz" -C "${work}" herdr-core LICENSE THIRD-PARTY-NOTICES
+    sha="$(sha256sum "${TOOLS_REL_DIR}/core/${ver}/herdr-core-linux-x86_64.tar.gz" | cut -d' ' -f1)"
+    printf '{"version":"%s","generation":%s,"notes":"fixture","targets":{"linux-x86_64":{"url":"%s/core/%s/herdr-core-linux-x86_64.tar.gz","sha256":"%s"}}}\n' \
+        "${ver}" "${gen}" "${TOOLS_REL_HOST}" "${ver}" "${sha}" >"${TOOLS_REL_DIR}/core/latest.json"
+}
+
+# tools_hc_base -- the image's own herdr-core, copied out of a throw-away container
+TOOLS_HC_BASE=""
+tools_hc_base() {
+    local tmpc="ca-verify-${STAMP}-hcbase"
+    mkdir -p "${SCRATCH_DIR}/tools-work"
+    TOOLS_HC_BASE="${SCRATCH_DIR}/tools-work/herdr-core-image"
+    CONTAINERS+=("${tmpc}")
+    docker create --name "${tmpc}" --entrypoint true "${IMAGE_NAME}" >/dev/null &&
+        docker cp "${tmpc}:/usr/local/bin/herdr-core" "${TOOLS_HC_BASE}" >/dev/null &&
+        docker rm -f "${tmpc}" >/dev/null 2>&1
+    [[ -s "${TOOLS_HC_BASE}" ]]
+}
+
+# tu NAME ARGS... -- tool-update inside the container, pointed at the release stub; output (stdout+stderr) is printed
+tu() {
+    docker exec -e "CA_TOOLS_GITHUB=${TOOLS_REL_HOST}" -e "HERDR_RELEASES_URL=${TOOLS_REL_HOST}" "$(ca_cname "$1")" \
+        tool-update "${@:2}" 2>&1
+}
+# tu_rc NAME ARGS... -- the exit code of tu
+tu_rc() {
+    docker exec -e "CA_TOOLS_GITHUB=${TOOLS_REL_HOST}" -e "HERDR_RELEASES_URL=${TOOLS_REL_HOST}" "$(ca_cname "$1")" \
+        tool-update "${@:2}" >/dev/null 2>&1
+    echo $?
+}
+
+# tools_real NAME TOOL -- the resolved path of TOOL as plain `command -v` finds it in the container's default PATH
+# shellcheck disable=SC2016
+tools_real() { ca_exec "$1" sh -c 'readlink -f "$(command -v "$1")"' sh "$2"; }
+# tools_store_ptr NAME TOOL FILE -- content of STORE/<tool>/<file> (empty when absent)
+tools_store_ptr() { ca_exec "$1" cat "${TOOLS_STORE}/$2/$3" 2>/dev/null || true; }
+# tools_store_dirs NAME TOOL -- version directories of the store, sorted, space separated
+tools_store_dirs() {
+    # shellcheck disable=SC2016
+    ca_exec "$1" sh -c 'cd "$1" 2>/dev/null && for d in */; do [ -d "${d%/}" ] && [ ! -L "${d%/}" ] && printf "%s " "${d%/}"; done; true' sh \
+        "${TOOLS_STORE}/$2" | tr ' ' '\n' | sort -V | tr '\n' ' ' | sed 's/ $//'
+}
+
+# tools_ssh_up NAME -- key-based root login on the container's sshd (the same trick as in hc-attach)
+tools_ssh_up() {
+    ca_exec "$1" chown root:root /data
+    ca_exec "$1" sh -c 'rm -f /tmp/verify-ssh-key /tmp/verify-ssh-key.pub \
+        && ssh-keygen -q -t ed25519 -N "" -f /tmp/verify-ssh-key \
+        && cat /tmp/verify-ssh-key.pub >> /root/.ssh/authorized_keys'
+}
+
+# tools_path_matrix NAME LABEL CODEX_REAL -- codex, hc and hc-tui resolve to the SAME file in every way a process can
+# be started: ssh command, ssh -tt command, login bash/fish, ttyd's and run.sh's environment, an hc terminal (the
+# core's environment), Ovis' hc binary.
+tools_path_matrix() {
+    local name="$1" label="$2" codex_real="$3" cname probe ctx ctx_pids out pid want_hc want_tui
+    cname="$(ca_cname "${name}")"
+    want_hc="/usr/local/bin/herdr-core"
+    want_tui="/usr/local/bin/hc-tui"
+    local ssh_opts=(-p 2222 -i /tmp/verify-ssh-key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        -o LogLevel=ERROR)
+    # shellcheck disable=SC2016
+    probe='for t in codex hc hc-tui; do printf "%s=%s;" "$t" "$(readlink -f "$(command -v "$t")")"; done'
+    local want="codex=${codex_real};hc=${want_hc};hc-tui=${want_tui};"
+
+    out="$(ca_exec "${name}" ssh "${ssh_opts[@]}" root@127.0.0.1 "${probe}" 2>&1)"
+    assert_eq "${label}: ssh command resolves codex, hc and hc-tui" "${out}" "${want}"
+    out="$(probe_text "$(ca_pty_probe "${cname}" 4 1 ssh -tt "${ssh_opts[@]}" root@127.0.0.1 "${probe}")")"
+    assert_match "${label}: ssh -tt command resolves codex, hc and hc-tui" "${out}" "${want//\./\\.}"
+    out="$(ca_exec "${name}" bash -lc "${probe}" 2>&1)"
+    assert_eq "${label}: login bash resolves codex, hc and hc-tui" "${out}" "${want}"
+    # shellcheck disable=SC2016
+    out="$(ca_exec "${name}" fish -lc 'for t in codex hc hc-tui; printf "%s=%s;" $t (readlink -f (command -v $t)); end' 2>&1 | tr -d '\r')"
+    assert_eq "${label}: login fish resolves codex, hc and hc-tui" "${out}" "${want}"
+    # The environment of the processes run.sh starts (ttyd for the web terminal, Ovis' bun) carries the PATH they hand on.
+    pid="$(ca_pid "${name}" ttyd)"
+    ctx_pids=("ttyd:${pid}" "ovis:$(ca_exec "${name}" pgrep -f '^bun --no-env-file server/index.ts' 2>/dev/null | head -n 1)")
+    for ctx in "${ctx_pids[@]}"; do
+        pid="${ctx#*:}"
+        if [[ -z "${pid}" ]]; then
+            fail "${label}: no ${ctx%%:*} process found"
+            continue
+        fi
+        # shellcheck disable=SC2016
+        out="$(ca_exec "${name}" sh -c 'env -i PATH="$(tr "\0" "\n" < /proc/$1/environ | sed -n "s/^PATH=//p")" sh -c "$2"' \
+            sh "${pid}" "${probe}" 2>&1)"
+        assert_eq "${label}: the PATH of the ${ctx%%:*} process resolves codex, hc and hc-tui" "${out}" "${want}"
+    done
+    out="$(ca_hc "${name}" run --no-parent --json sh -c "${probe}" 2>&1 | jq -r '.output' | tr -d '\r' | tail -n 1)"
+    assert_eq "${label}: a terminal of the hc core resolves codex, hc and hc-tui" "${out}" "${want}"
+    pid="$(ca_exec "${name}" pgrep -f '^bun --no-env-file server/index.ts' 2>/dev/null | head -n 1)"
+    if [[ -n "${pid}" ]]; then
+        out="$(ca_environ "${name}" "${pid}" | sed -n 's/^OVIS_HC_BIN=//p')"
+        assert_eq "${label}: Ovis' OVIS_HC_BIN is the hc launcher" "${out}" "/usr/local/bin/hc"
+        assert_eq "${label}: that launcher is the real herdr-core" "$(ca_exec "${name}" readlink -f "${out}")" "${want_hc}"
+    else
+        fail "${label}: no Ovis process found"
+    fi
+}
+
+# tools_fab_fake NAME TOOL VERSION -- a persisted fake version (scripts that report VERSION) with its store pointer
+tools_fab_fake() {
+    # shellcheck disable=SC2016
+    ca_exec "$1" bash -c '
+        set -e
+        store="$1"; tool="$2"; ver="$3"
+        d="${store}/${tool}/${ver}"
+        mkdir -p "${d}"
+        case "${tool}" in
+            codex)
+                mkdir -p "${d}/bin" "${d}/codex-resources" "${d}/codex-path"
+                for n in codex codex-code-mode-host codex-exec-server; do
+                    printf "#!/bin/sh\necho \"codex-cli %s\"\n" "${ver}" > "${d}/bin/${n}"; chmod +x "${d}/bin/${n}"
+                done
+                printf "{\"version\":\"%s\"}\n" "${ver}" > "${d}/codex-package.json"
+                ;;
+            hc-tui)
+                printf "#!/bin/sh\necho \"hc-tui %s\"\n" "${ver}" > "${d}/hc-tui"; chmod +x "${d}/hc-tui"
+                ;;
+        esac
+        echo "${ver}" > "${store}/${tool}/current"
+    ' bash "${TOOLS_STORE}" "$2" "$3"
+}
+
+scenario_tools_boot() {
+    local data opts want_cx want_tui want_hc out
+    data="${SCRATCH_DIR}/tools-boot/data"
+    mkdir -p "${data}"
+    opts="${data}/options.json"
+    write_options "${opts}"
+    want_cx="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "CODEX_VERSION" { print $2 }')"
+    want_tui="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_TUI_VERSION" { print $2 }')"
+    want_hc="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_VERSION" { print $2 }')"
+    if ! tools_hc_base; then
+        fail "could not copy herdr-core out of the image"
+        return 0
+    fi
+    TOOLS_REL_HOST="http://unused"
+    rel_hc "0.1.99"
+
+    # --- fresh volume: the image's versions are active ------------------------------------------------------
+    start_ca tools-boot "${data}" "${opts}"
+    wait_ca tools-boot || return 0
+    tools_ssh_up tools-boot
+    assert_match "tool-update --boot logs the image versions" "$(ca_logs tools-boot)" "codex ${want_cx//./\\.} from the image is active"
+    assert_eq "codex is the image's version" "$(ca_exec tools-boot codex --version | awk '{print $NF}')" "${want_cx}"
+    assert_eq "hc-tui is the image's version" "$(ca_exec tools-boot hc-tui --version | awk '{print $NF}')" "${want_tui}"
+    assert_eq "hc is the image's version" "$(ca_exec tools-boot hc --version | cut -d' ' -f2)" "${want_hc}"
+    assert_eq "the codex launcher points through the store's active link" \
+        "$(ca_exec tools-boot readlink /usr/local/bin/codex)" "${TOOLS_STORE}/codex/active/bin/codex"
+    assert_eq "the active link points to the image's package" "$(ca_exec tools-boot readlink "${TOOLS_STORE}/codex/active")" "/opt/codex"
+    assert_fail "hc stays a regular file at its image path (hc update writes through symlinks)" \
+        ca_exec tools-boot test -L /usr/local/bin/herdr-core
+    assert_fail "hc-tui stays a regular file at its image path" ca_exec tools-boot test -L /usr/local/bin/hc-tui
+    assert_eq "the store records the codex seed" "$(tools_store_ptr tools-boot codex current)" "${want_cx}"
+    assert_eq "the store records the hc seed" "$(tools_store_ptr tools-boot hc seed)" "${want_hc}"
+    assert_eq "the store records the hc-tui seed" "$(tools_store_ptr tools-boot hc-tui seed)" "${want_tui}"
+    tools_path_matrix tools-boot "image versions" "/opt/codex/bin/codex"
+
+    # --- persisted versions NEWER than the image survive the next start ---------------------------------------------
+    tools_fab_fake tools-boot codex 99.0.0
+    tools_fab_fake tools-boot hc-tui 99.0.0
+    ca_exec tools-boot mkdir -p "${TOOLS_STORE}/hc/0.1.99"
+    docker cp "${SCRATCH_DIR}/tools-work/hc-0.1.99/herdr-core" "$(ca_cname tools-boot):${TOOLS_STORE}/hc/0.1.99/herdr-core"
+    ca_exec tools-boot sh -c "chmod +x ${TOOLS_STORE}/hc/0.1.99/herdr-core && echo 0.1.99 > ${TOOLS_STORE}/hc/current"
+    restart_ca tools-boot
+    wait_ca tools-boot || return 0
+    tools_ssh_up tools-boot
+    out="$(ca_logs tools-boot)"
+    assert_match "the log says the persisted codex is newer and stays" "${out}" 'codex 99\.0\.0 \(persisted\) is newer than the image'
+    assert_match "the log says the persisted hc-tui is newer and stays" "${out}" 'hc-tui 99\.0\.0 \(persisted\) is newer than the image'
+    assert_match "the log says the persisted hc is newer and stays" "${out}" 'hc 0\.1\.99 \(persisted\) is newer than the image'
+    assert_eq "codex is the persisted version" "$(ca_exec tools-boot codex --version)" "codex-cli 99.0.0"
+    assert_eq "hc-tui is the persisted version" "$(ca_exec tools-boot hc-tui --version)" "hc-tui 99.0.0"
+    assert_eq "hc is the persisted version" "$(ca_exec tools-boot hc --version | cut -d' ' -f2)" "0.1.99"
+    assert_ok "the hc core runs on the persisted hc" hc_core_up tools-boot
+    # shellcheck disable=SC2016
+    assert_eq "the core's command line still matches the watchdog's pattern" \
+        "$(ca_exec tools-boot sh -c 'tr "\0" " " < /proc/$(pgrep -f "^/usr/local/bin/herdr-core serve" | head -n 1)/cmdline')" \
+        "/usr/local/bin/herdr-core serve "
+    assert_eq "versions.json carries the persisted codex" \
+        "$(ca_exec tools-boot curl -fsS http://127.0.0.1:8099/versions.json | jq -r '.codex')" "99.0.0"
+    assert_eq "versions.json carries the persisted hc" \
+        "$(ca_exec tools-boot curl -fsS http://127.0.0.1:8099/versions.json | jq -r '.hc')" "0.1.99"
+    assert_ok "the MOTD shows the persisted versions" \
+        ca_exec tools-boot grep -q "hc 0.1.99  |  hc-tui 99.0.0  |  codex 99.0.0" /etc/motd
+    tools_path_matrix tools-boot "persisted versions" "${TOOLS_STORE}/codex/99.0.0/bin/codex"
+    # The same /data with an hc watchdog that has had time to look at the core: it was not replaced.
+    out="$(hc_core_pid tools-boot)"
+    sleep 16
+    assert_eq "the watchdog left the core on the persisted hc alone" "$(hc_core_pid tools-boot)" "${out}"
+
+    # --- persisted versions OLDER than the image (or pointing nowhere) never win -------------------------------------
+    tools_fab_fake tools-boot codex 0.0.1
+    tools_fab_fake tools-boot hc-tui 0.0.1
+    ca_exec tools-boot sh -c "echo 0.0.5 > ${TOOLS_STORE}/hc/current"
+    restart_ca tools-boot
+    wait_ca tools-boot || return 0
+    tools_ssh_up tools-boot
+    assert_eq "codex is the image's version again (never a downgrade)" \
+        "$(ca_exec tools-boot codex --version | awk '{print $NF}')" "${want_cx}"
+    assert_eq "hc-tui is the image's version again" "$(ca_exec tools-boot hc-tui --version | awk '{print $NF}')" "${want_tui}"
+    assert_eq "hc is the image's version again (dangling pointer ignored)" \
+        "$(ca_exec tools-boot hc --version | cut -d' ' -f2)" "${want_hc}"
+    assert_eq "codex current follows the image" "$(tools_store_ptr tools-boot codex current)" "${want_cx}"
+    assert_eq "the older persisted codex is kept as previous (rollback target)" \
+        "$(tools_store_ptr tools-boot codex previous)" "0.0.1"
+    assert_eq "stale store versions are pruned (codex: current is the seed, previous 0.0.1)" \
+        "$(tools_store_dirs tools-boot codex)" "0.0.1"
+    assert_eq "hc has no previous when the old pointer led nowhere" "$(tools_store_ptr tools-boot hc previous)" ""
+    tools_path_matrix tools-boot "seed after an older persisted version" "/opt/codex/bin/codex"
+
+    # --- the same version persisted and in the image: the image is used ---------------------------------------------
+    ca_exec tools-boot sh -c "echo ${want_cx} > ${TOOLS_STORE}/codex/current"
+    assert_ok "tool-update --boot with equal versions succeeds" ca_exec tools-boot tool-update --boot
+    assert_eq "equal versions: the launcher still reaches the image's package" "$(tools_real tools-boot codex)" "/opt/codex/bin/codex"
+}
+
+scenario_tools_update() {
+    local data opts want_cx want_tui want_hc out before tui_sha pid1 pid2 sleep1 sleep2 expected i marker warn_before
+    data="${SCRATCH_DIR}/tools-update/data"
+    mkdir -p "${data}"
+    opts="${data}/options.json"
+    write_options "${opts}"
+    want_cx="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "CODEX_VERSION" { print $2 }')"
+    want_tui="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_TUI_VERSION" { print $2 }')"
+    want_hc="$(build_yaml_args "${ADDON_DIR}/build.yaml" | awk -F'\t' '$1 == "HC_VERSION" { print $2 }')"
+    start_ca tools-up "${data}" "${opts}"
+    wait_ca tools-up || return 0
+    if ! tools_hc_base || ! tools_release_stub_up tools-up; then
+        fail "could not prepare the release stub"
+        return 0
+    fi
+    rel_codex "9.9.9"
+    rel_hctui "9.9.9"
+    rel_hc "0.1.88"
+
+    # --- --check changes nothing ------------------------------------------------------------------------------------
+    before="$(ca_exec tools-up sha256sum /usr/local/bin/hc-tui /usr/local/bin/herdr-core | tr '\n' ' ')"
+    tui_sha="$(ca_exec tools-up sha256sum /usr/local/bin/hc-tui | cut -d' ' -f1)"
+    out="$(tu tools-up --check)"
+    assert_match "--check: codex has an update available" "${out}" "codex +${want_cx//./\\.} +${want_cx//./\\.} +9\.9\.9 +update available"
+    assert_match "--check: hc-tui has an update available" "${out}" "hc-tui +${want_tui//./\\.} +${want_tui//./\\.} +9\.9\.9 +update available"
+    assert_match "--check: hc has an update available" "${out}" "hc +${want_hc//./\\.} +${want_hc//./\\.} +0\.1\.88 +update available"
+    assert_eq "--check changed no file" "$(ca_exec tools-up sha256sum /usr/local/bin/hc-tui /usr/local/bin/herdr-core | tr '\n' ' ')" "${before}"
+    assert_eq "--check created no version directory" "$(tools_store_dirs tools-up codex)$(tools_store_dirs tools-up hc-tui)" ""
+    out="$(docker exec -e CA_TOOLS_GITHUB=http://127.0.0.1:9 -e HERDR_RELEASES_URL=http://127.0.0.1:9 "$(ca_cname tools-up)" tool-update --check 2>&1)"
+    assert_match "--check: an unreachable release host is reported, not fatal" "${out}" 'latest version not reachable'
+
+    # --- a wrong or missing checksum aborts and leaves the install untouched ---------------------------------------
+    rel_codex "9.9.9" bad
+    out="$(tu tools-up codex)"
+    assert_match "codex: a wrong digest is refused" "${out}" 'SHA256 mismatch, nothing changed'
+    assert_eq "codex: the install is unchanged after the wrong digest" "$(tools_real tools-up codex)" "/opt/codex/bin/codex"
+    rel_codex "9.9.9" none
+    out="$(tu tools-up codex)"
+    assert_match "codex: a release page without a digest is refused" "${out}" 'no SHA256 listed .* not installing'
+    assert_eq "codex: still the image's version" "$(ca_exec tools-up codex --version | awk '{print $NF}')" "${want_cx}"
+    rel_hctui "9.9.9" bad
+    out="$(tu tools-up hc-tui)"
+    assert_match "hc-tui: a wrong checksum is refused" "${out}" 'SHA256 mismatch, nothing changed'
+    rel_hctui "9.9.9" none
+    out="$(tu tools-up hc-tui)"
+    assert_match "hc-tui: a missing checksum line is refused" "${out}" 'no SHA256 listed .* not installing'
+    assert_eq "hc-tui: the binary is unchanged" "$(ca_exec tools-up sha256sum /usr/local/bin/hc-tui | cut -d' ' -f1)" "${tui_sha}"
+    assert_eq "failed installs leave no staging or version directory behind" \
+        "$(ca_exec tools-up sh -c "ls -A ${TOOLS_STORE}/codex ${TOOLS_STORE}/hc-tui | grep -c -E '^\\.staging|^9\\.9\\.9' || true")" "0"
+
+    # --- the right checksum installs ----------------------------------------------------------------------------------
+    rel_codex "9.9.9"
+    out="$(tu tools-up codex)"
+    assert_match "codex: the update is reported active" "${out}" 'codex 9\.9\.9 is active'
+    assert_eq "codex --version is the new version" "$(ca_exec tools-up codex --version)" "codex-cli 9.9.9"
+    # shellcheck disable=SC2016
+    assert_eq "all three codex launchers reach the new package" \
+        "$(ca_exec tools-up sh -c 'for n in codex codex-code-mode-host codex-exec-server; do readlink -f "/usr/local/bin/$n"; done' | tr '\n' ' ')" \
+        "${TOOLS_STORE}/codex/9.9.9/bin/codex ${TOOLS_STORE}/codex/9.9.9/bin/codex-code-mode-host ${TOOLS_STORE}/codex/9.9.9/bin/codex-exec-server "
+    assert_eq "codex: current and previous are recorded" \
+        "$(tools_store_ptr tools-up codex current) $(tools_store_ptr tools-up codex previous)" "9.9.9 ${want_cx}"
+    assert_eq "versions.json carries the new codex" \
+        "$(ca_exec tools-up curl -fsS http://127.0.0.1:8099/versions.json | jq -r '.codex')" "9.9.9"
+    assert_ok "the MOTD shows the new codex" ca_exec tools-up grep -q '|  codex 9.9.9' /etc/motd
+    rel_hctui "9.9.9"
+    out="$(tu tools-up hc-tui)"
+    assert_match "hc-tui: the update is reported active" "${out}" 'hc-tui 9\.9\.9 is active'
+    assert_eq "hc-tui --version is the new version" "$(ca_exec tools-up hc-tui --version)" "hc-tui 9.9.9"
+    assert_fail "hc-tui is still a regular file" ca_exec tools-up test -L /usr/local/bin/hc-tui
+    assert_eq "hc-tui: the image's binary was saved before it was replaced (rollback target)" \
+        "$(tools_store_dirs tools-up hc-tui)" "${want_tui} 9.9.9"
+    out="$(tu tools-up --check)"
+    assert_match "--check: everything installed is up to date, codex and hc-tui" "${out}" "codex +9\.9\.9 .* +9\.9\.9 +up to date"
+    assert_match "--check shows the version of the image next to the installed one" "${out}" "hc-tui +9\.9\.9 +${want_tui//./\\.} "
+
+    # --- rollback -----------------------------------------------------------------------------------------------------
+    out="$(tu tools-up --rollback codex)"
+    assert_match "codex rollback reports the switch" "${out}" "codex rolled back: 9\.9\.9 -> ${want_cx//./\\.}"
+    assert_eq "codex is the image's version after the rollback" "$(tools_real tools-up codex)" "/opt/codex/bin/codex"
+    tu tools-up --rollback codex >/dev/null
+    assert_eq "a second rollback goes forward again" "$(ca_exec tools-up codex --version)" "codex-cli 9.9.9"
+    tu tools-up --rollback hc-tui >/dev/null
+    assert_eq "hc-tui rolls back to the saved image binary" "$(ca_exec tools-up hc-tui --version | awk '{print $NF}')" "${want_tui}"
+    tu tools-up --rollback hc-tui >/dev/null
+    assert_eq "hc-tui rolls forward again" "$(ca_exec tools-up hc-tui --version)" "hc-tui 9.9.9"
+    assert_eq "rollback of hc is not offered (exit 2)" "$(tu_rc tools-up --rollback hc)" "2"
+    assert_eq "rollback without a tool is refused (exit 2)" "$(tu_rc tools-up --rollback)" "2"
+    assert_eq "rollback of all is refused (exit 2)" "$(tu_rc tools-up --rollback all)" "2"
+
+    # --- never more than two versions, never a downgrade -----------------------------------------------------------
+    rel_codex "9.9.10"
+    tu tools-up codex >/dev/null
+    rel_codex "9.9.11"
+    tu tools-up codex >/dev/null
+    assert_eq "codex: only current and previous are kept" "$(tools_store_dirs tools-up codex)" "9.9.10 9.9.11"
+    assert_eq "codex: current and previous after three updates" \
+        "$(tools_store_ptr tools-up codex current) $(tools_store_ptr tools-up codex previous)" "9.9.11 9.9.10"
+    rel_codex "9.9.1"
+    out="$(tu tools-up codex)"
+    assert_match "a latest release older than the installed one is not installed" "${out}" 'codex 9\.9\.11 is up to date'
+    assert_eq "codex stays on the newer version" "$(ca_exec tools-up codex --version)" "codex-cli 9.9.11"
+
+    # --- hc: the core restarts, the terminals and their programs do not ---------------------------------------------
+    rel_hc "0.1.88" 2
+    pid1="$(hc_core_pid tools-up)"
+    out="$(tu tools-up hc)"
+    assert_match "hc: a release of another protocol generation is refused" "${out}" 'protocol generation'
+    assert_eq "hc: the core was not touched by the refused update" "$(hc_core_pid tools-up)" "${pid1}"
+    assert_eq "hc: still the image's version" "$(ca_exec tools-up hc --version | cut -d' ' -f2)" "${want_hc}"
+    rel_hc "0.1.88" 1
+    ca_hc tools-up run --bg --no-parent --keep --name prog --cwd / sh -c 'sleep 4711' >/dev/null 2>&1
+    sleep 1
+    sleep1="$(ca_exec tools-up pgrep -f 'sleep 4711' | head -n 1)"
+    pid1="$(hc_core_pid tools-up)"
+    warn_before="$(ca_logs tools-up | grep -c 'hc core .*restarting it' || true)"
+    if [[ -z "${sleep1}" || -z "${pid1}" ]]; then
+        fail "the test program or the core is not running (program=${sleep1} core=${pid1})"
+        return 0
+    fi
+    out="$(tu tools-up hc)"
+    assert_match "hc: tool-update reports the restart" "${out}" '"restarted":true'
+    assert_eq "hc --version is the updated version" "$(ca_exec tools-up hc --version | cut -d' ' -f2)" "0.1.88"
+    pid2="$(hc_core_pid tools-up)"
+    if [[ -n "${pid2}" && "${pid2}" != "${pid1}" ]]; then pass "hc: the core was restarted (pid ${pid1} -> ${pid2})"; else fail "hc: the core pid did not change (${pid1} -> ${pid2})"; fi
+    sleep2="$(ca_exec tools-up pgrep -f 'sleep 4711' | head -n 1)"
+    assert_eq "hc: the program in the terminal keeps running (same pid)" "${sleep2}" "${sleep1}"
+    assert_eq "hc: the terminal is still live" "$(hc_terminals tools-up '[.terminals[] | select(.name == "prog" and .state == "live")] | length')" "1"
+    out="$(ca_environ tools-up "${pid2}")"
+    for marker in 'HA_URL=http://homeassistant:8123' 'HA_TOKEN=verify-ha-token' 'SUPERVISOR_TOKEN=verify-supervisor-token' \
+        'HC_SOCKET=/run/hc/core.sock' 'SHELL=/usr/bin/fish' 'CODING_ASSISTANTS_HC_CORE=1'; do
+        if grep -qxF -- "${marker}" <<<"${out}"; then pass "hc: the restarted core keeps ${marker%%=*}"; else fail "hc: the restarted core lost ${marker%%=*}"; fi
+    done
+    assert_eq "hc: the core's command line still matches the watchdog's pattern" \
+        "$(ca_exec tools-up sh -c 'tr "\0" " " < /proc/'"${pid2}"'/cmdline')" "/usr/local/bin/herdr-core serve "
+    # shellcheck disable=SC2016
+    expected="/usr/bin/fish|http://homeassistant:8123"
+    # shellcheck disable=SC2016
+    out="$(ca_hc tools-up run --no-parent --json sh -c 'echo "$SHELL|$HA_URL"' 2>&1 | jq -r '.output' | tr -d '\r' | tail -n 1)"
+    assert_eq "hc: new terminals of the restarted core have the add-on environment" "${out}" "${expected}"
+    sleep 20 # more than one watchdog round (5 s + up to 8 s)
+    assert_eq "hc: the watchdog did not replace the restarted core" "$(hc_core_pid tools-up)" "${pid2}"
+    assert_eq "hc: the program survived the watchdog rounds too" "$(ca_exec tools-up pgrep -f 'sleep 4711' | head -n 1)" "${sleep1}"
+    assert_eq "hc: the watchdog logged no replacement" "$(ca_logs tools-up | grep -c 'hc core .*restarting it' || true)" "${warn_before}"
+    assert_eq "hc: the new version is persisted (current, previous)" \
+        "$(tools_store_ptr tools-up hc current) $(tools_store_ptr tools-up hc previous)" "0.1.88 ${want_hc}"
+    assert_fail "hc stays a regular file after hc update" ca_exec tools-up test -L /usr/local/bin/herdr-core
+
+    # --- a bare `hc update` inside a terminal keeps the core's environment as well ---------------------------------
+    ca_exec tools-up cp /usr/local/bin/herdr-core /tmp/hc-copy
+    pid1="$(hc_core_pid tools-up)"
+    ca_hc tools-up run --bg --no-parent --name bare --cwd / sh -c 'hc update --from /tmp/hc-copy --json > /tmp/bare-update.out 2>&1' >/dev/null 2>&1
+    for i in $(seq 1 20); do
+        pid2="$(hc_core_pid tools-up)"
+        [[ -n "${pid2}" && "${pid2}" != "${pid1}" ]] && break
+        sleep 1
+    done
+    assert_match "a bare hc update inside a terminal restarted the core" "$(ca_exec tools-up cat /tmp/bare-update.out)" '"restarted":true'
+    assert_ok "a bare hc update inside a terminal keeps the marker (inherited from the terminal)" \
+        ca_env_has tools-up "${pid2}" 'CODING_ASSISTANTS_HC_CORE=1'
+    sleep 16
+    assert_eq "the watchdog did not replace that core either" "$(hc_core_pid tools-up)" "${pid2}"
+    assert_eq "the program in the terminal survived that update too" "$(ca_exec tools-up pgrep -f 'sleep 4711' | head -n 1)" "${sleep1}"
+
+    # --- a bare update to ANOTHER version is persisted by the watchdog tick ------------------------------------------
+    rel_hc "0.1.99" 1
+    # shellcheck disable=SC2016
+    ca_exec tools-up sh -c 'cd /tmp && curl -fsS "$1/core/0.1.99/herdr-core-linux-x86_64.tar.gz" | tar xz herdr-core && mv herdr-core /tmp/hc-99' sh "${TOOLS_REL_HOST}"
+    ca_hc tools-up run --bg --no-parent --name bare2 --cwd / sh -c 'hc update --from /tmp/hc-99 --json > /tmp/bare-update2.out 2>&1' >/dev/null 2>&1
+    for i in $(seq 1 30); do
+        [[ "$(tools_store_ptr tools-up hc current)" == "0.1.99" ]] && break
+        sleep 1
+    done
+    assert_eq "a bare hc update is persisted within a few seconds (current)" "$(tools_store_ptr tools-up hc current)" "0.1.99"
+    assert_eq "... and the previous version is kept" "$(tools_store_ptr tools-up hc previous)" "0.1.88"
+    assert_eq "the store holds exactly the two versions" "$(tools_store_dirs tools-up hc)" "0.1.88 0.1.99"
+
+    # --- everything survives a container re-creation (add-on restart or update) ----------------------------------------
+    restart_ca tools-up
+    wait_ca tools-up || return 0
+    assert_eq "after the re-creation codex is the persisted version" "$(ca_exec tools-up codex --version)" "codex-cli 9.9.11"
+    assert_eq "after the re-creation hc-tui is the persisted version" "$(ca_exec tools-up hc-tui --version)" "hc-tui 9.9.9"
+    assert_eq "after the re-creation hc is the persisted version" "$(ca_exec tools-up hc --version | cut -d' ' -f2)" "0.1.99"
+    assert_ok "after the re-creation the hc core answers" hc_core_up tools-up
+    assert_ok "after the re-creation the core carries the marker" \
+        ca_env_has tools-up "$(hc_core_pid tools-up)" 'CODING_ASSISTANTS_HC_CORE=1'
+    assert_eq "after the re-creation the MOTD shows the persisted versions" \
+        "$(ca_exec tools-up sed -n 's/^.*|  hc \([^ ]*\)  |  hc-tui \([^ ]*\)  |  codex \(.*\)$/\1 \2 \3/p' /etc/motd)" "0.1.99 9.9.9 9.9.11"
 }
 
 # --- Dispatcher --------------------------------------------------------------------------------------------------

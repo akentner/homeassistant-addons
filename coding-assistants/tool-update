@@ -1,0 +1,534 @@
+#!/bin/bash
+# tool-update -- runtime updates for Codex, hc-tui and hc without an add-on update.
+#
+# The image carries pinned versions as SEEDS. A runtime update is kept under /data (STORE) and wins at every start while
+# it is strictly newer than the seed (sort -V), so an add-on update never downgrades it and never loses it.
+#
+# Usage: tool-update [codex|hc-tui|hc|all] [--check]   update (default: all) or only show installed vs. latest
+#        tool-update --rollback codex|hc-tui           switch back to the previous version (hc: not offered)
+#        tool-update --boot                            run.sh, before anything else: activate the persisted versions
+#        tool-update --adopt                           run.sh watchdog: persist a bare `hc update` / `hc-tui --upgrade`
+#
+# Store: STORE/<tool>/<version>/ plus the plain files `current` and `previous` (version strings); at most two versions
+# are kept. Codex (a package, ~465 MB) is reached through the symlink STORE/codex/active, which points to a store
+# version or to the seed /opt/codex; the launchers in /usr/local/bin point through `active`, so one rename switches all
+# three executables. hc-tui and hc are single files that stay REGULAR FILES at their image paths (a symlinked hc would
+# make `hc update` write through it and change the core's command line, which the run.sh watchdog matches); a switch is
+# a temporary file plus rename, and the live (seed) file is saved into the store before it is first replaced.
+#
+# Latest versions come from the GitHub `releases/latest` redirect (never the API, which is rate limited) and from
+# releases.herdr.dev/core/latest.json. Checksums: Codex = the asset digest GitHub lists on releases/expanded_assets/<tag>
+# (there is no sha256sums asset; no digest -> no install), hc-tui = sha256sums.txt of the release. hc is replaced by
+# `hc update` itself (its own download and checks); only the environment of the restarted core is handled here: hc starts
+# the new core with the environment of its CALLER, so the environment of the running core is passed on explicitly.
+# Every failure before the switch leaves the running install untouched.
+#
+# Test seams (verify scenario tools-update): CA_TOOLS_DIR, CA_TOOLS_BIN_DIR, CA_TOOLS_SEED_CODEX, CA_TOOLS_GITHUB and
+# HERDR_RELEASES_URL (read by hc itself) replace the store, the launcher directory, the Codex seed and the release hosts.
+
+set -uo pipefail
+
+STORE="${CA_TOOLS_DIR:-/data/.local/share/coding-assistants-tools}"
+BIN_DIR="${CA_TOOLS_BIN_DIR:-/usr/local/bin}"
+SEED_CODEX="${CA_TOOLS_SEED_CODEX:-/opt/codex}"
+GITHUB="${CA_TOOLS_GITHUB:-https://github.com}"
+HERDR_RELEASES="${HERDR_RELEASES_URL:-https://releases.herdr.dev}"
+VERSIONS_JSON="${CA_TOOLS_VERSIONS_JSON:-/opt/coding-assistants/versions.json}"
+MOTD_FILE="${CA_TOOLS_MOTD:-/etc/motd}"
+# hc-tui reads the capabilities of the core it talks to; its docs (compatibility.md) list official hc >= 0.1.18 on
+# protocol generation 1 as supported. Older hc is refused for an hc-tui update, another generation is never installed.
+HC_MIN_FOR_TUI="0.1.18"
+HC_GENERATION="1"
+KEEP=2
+
+CURL=(curl -fsSL --retry 2 --connect-timeout 10)
+
+log() { printf 'tool-update: %s\n' "$*"; }
+err() { printf 'tool-update: %s\n' "$*" >&2; }
+
+case "$(uname -m)" in
+    x86_64) ARCH=x86_64 ;;
+    aarch64) ARCH=aarch64 ;;
+    *)
+        err "unsupported architecture $(uname -m)"
+        exit 1
+        ;;
+esac
+
+valid_ver() { [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+# ver_gt A B -- A is strictly newer than B
+ver_gt() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" == "$1" ]]; }
+
+# --- tool table ----------------------------------------------------------------------------------------------------
+bin_file() {
+    case "$1" in
+        hc-tui) echo hc-tui ;;
+        hc) echo herdr-core ;;
+    esac
+}
+live_version() {
+    case "$1" in
+        codex) "${BIN_DIR}/codex" --version 2> /dev/null | awk 'NR == 1 {print $NF}' ;;
+        hc-tui) "${BIN_DIR}/hc-tui" --version 2> /dev/null | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1 ;;
+        hc) "${BIN_DIR}/herdr-core" --version 2> /dev/null | awk 'NR == 1 {print $2}' ;;
+    esac
+}
+seed_version() {
+    if [[ "$1" == codex ]]; then
+        jq -r '.version // empty' "${SEED_CODEX}/codex-package.json" 2> /dev/null
+    else
+        cat "${STORE}/$1/seed" 2> /dev/null
+    fi
+}
+
+# --- store ---------------------------------------------------------------------------------------------------------
+ptr() { cat "${STORE}/$1/$2" 2> /dev/null; }
+ptr_set() {
+    local f="${STORE}/$1/$2"
+    mkdir -p "${STORE}/$1"
+    printf '%s\n' "$3" > "${f}.tmp" && mv -f "${f}.tmp" "${f}"
+}
+# store_has TOOL VERSION -- the version can be activated from the store (Codex: or is the image seed)
+store_has() {
+    if [[ "$1" == codex ]]; then
+        [[ -x "${STORE}/codex/$2/bin/codex" ]] || { [[ "$2" == "$(seed_version codex)" && -x "${SEED_CODEX}/bin/codex" ]]; }
+    else
+        [[ -x "${STORE}/$1/$2/$(bin_file "$1")" ]]
+    fi
+}
+# set_current TOOL VERSION -- VERSION is now live: the old current becomes `previous`, everything else is pruned
+set_current() {
+    local t="$1" v="$2" old keep_prev d
+    old=$(ptr "${t}" current)
+    keep_prev=$(ptr "${t}" previous)
+    if [[ -n "${old}" && "${old}" != "${v}" ]]; then
+        keep_prev="${old}"
+    fi
+    ptr_set "${t}" current "${v}"
+    if [[ -n "${keep_prev}" && "${keep_prev}" != "${v}" ]] && store_has "${t}" "${keep_prev}"; then
+        ptr_set "${t}" previous "${keep_prev}"
+    else
+        rm -f "${STORE}/${t}/previous"
+        keep_prev=""
+    fi
+    for d in "${STORE}/${t}"/*/; do
+        d="${d%/}"
+        [[ -d "${d}" && ! -L "${d}" ]] || continue # `active` is a symlink to a directory and must stay
+        [[ "${d##*/}" == "${v}" || "${d##*/}" == "${keep_prev}" ]] || rm -rf "${d}"
+    done
+}
+# symlink_atomic TARGET LINK -- replace LINK by a symlink to TARGET with one rename
+symlink_atomic() {
+    ln -s "$1" "$2.new.$$" && mv -T -f "$2.new.$$" "$2"
+}
+# store_put TOOL VERSION FILE -- single-file tools: copy FILE into STORE/<tool>/<version>/<bin>
+store_put() {
+    local dir="${STORE}/$1" tmp
+    mkdir -p "${dir}"
+    tmp=$(mktemp -d "${dir}/.put.XXXXXX") || return 1
+    if install -m 0755 "$3" "${tmp}/$(bin_file "$1")"; then
+        rm -rf "${dir:?}/$2"
+        mv "${tmp}" "${dir}/$2"
+    else
+        rm -rf "${tmp}"
+        return 1
+    fi
+}
+# swap_live TOOL FILE -- replace the live single file by FILE (temporary file in the same directory + rename)
+swap_live() {
+    local live tmp
+    live="${BIN_DIR}/$(bin_file "$1")"
+    tmp="${BIN_DIR}/.$(bin_file "$1").new.$$"
+    if install -m 0755 "$2" "${tmp}" && mv -f "${tmp}" "${live}"; then
+        return 0
+    fi
+    rm -f "${tmp}"
+    return 1
+}
+stamp_live() { stat -c %Y "${BIN_DIR}/$(bin_file "$1")" > "${STORE}/$1/.live-mtime" 2> /dev/null || true; }
+# ensure_stored TOOL -- the live single file is saved into the store under its own version (the seed before its first
+# replacement), so that a rollback always has a target
+ensure_stored() {
+    local v
+    v=$(live_version "$1")
+    valid_ver "${v}" || return 1
+    [[ -x "${STORE}/$1/${v}/$(bin_file "$1")" ]] || store_put "$1" "${v}" "${BIN_DIR}/$(bin_file "$1")" || return 1
+    [[ "$(ptr "$1" current)" == "${v}" ]] || set_current "$1" "${v}"
+}
+codex_activate() { # DIR (a store version or the seed)
+    local n
+    mkdir -p "${STORE}/codex"
+    symlink_atomic "$1" "${STORE}/codex/active" || return 1
+    for n in codex codex-code-mode-host codex-exec-server; do
+        symlink_atomic "${STORE}/codex/active/bin/${n}" "${BIN_DIR}/${n}" || return 1
+    done
+}
+codex_dir() { # VERSION -> directory of that version
+    if [[ -x "${STORE}/codex/$1/bin/codex" ]]; then echo "${STORE}/codex/$1"; else echo "${SEED_CODEX}"; fi
+}
+
+# --- latest versions (no API) --------------------------------------------------------------------------------------
+release_tag() { # REPO -> tag of the latest release, read from the redirect of releases/latest
+    local url
+    url=$("${CURL[@]}" -I -o /dev/null -w '%{url_effective}' --max-time 30 "${GITHUB}/$1/releases/latest") || return 1
+    printf '%s\n' "${url##*/}"
+}
+latest_of() {
+    local tag v
+    case "$1" in
+        codex)
+            tag=$(release_tag openai/codex) || return 1
+            v="${tag#rust-v}"
+            ;;
+        hc-tui)
+            tag=$(release_tag followcat/hc-tui) || return 1
+            v="${tag#v}"
+            ;;
+        hc) v=$("${CURL[@]}" --max-time 30 "${HERDR_RELEASES}/core/latest.json" | jq -r '.version // empty') || return 1 ;;
+    esac
+    valid_ver "${v}" || return 1 # pre-releases and odd tags are never offered
+    printf '%s\n' "${v}"
+}
+hc_generation() { "${CURL[@]}" --max-time 30 "${HERDR_RELEASES}/core/latest.json" | jq -r '.generation // empty'; }
+
+# --- Codex ---------------------------------------------------------------------------------------------------------
+# codex_digest VERSION ASSET -- the asset's SHA256 from the release's asset list (the digest follows the asset link,
+# before the next asset starts); prints nothing when it cannot be found
+codex_digest() {
+    "${CURL[@]}" --max-time 60 "${GITHUB}/openai/codex/releases/expanded_assets/rust-v$1" \
+        | python3 -I -c '
+import re, sys
+html, asset = sys.stdin.read(), sys.argv[1]
+start = html.find("/" + asset + chr(34))
+if start >= 0:
+    nxt = html.find("releases/download/", start + 1)
+    m = re.search(r"sha256:([0-9a-f]{64})", html[start : nxt if nxt > 0 else len(html)])
+    if m:
+        print(m.group(1))
+' "$2"
+}
+codex_install() { # VERSION
+    local v="$1" asset url digest stage pkg
+    asset="codex-package-${ARCH}-unknown-linux-musl"
+    digest=$(codex_digest "${v}" "${asset}.tar.gz")
+    if [[ ! "${digest}" =~ ^[0-9a-f]{64}$ ]]; then
+        err "codex ${v}: no SHA256 listed for ${asset}.tar.gz on the release page, not installing"
+        return 1
+    fi
+    mkdir -p "${STORE}/codex"
+    stage=$(mktemp -d "${STORE}/codex/.staging.XXXXXX") || return 1
+    url="${GITHUB}/openai/codex/releases/download/rust-v${v}/${asset}.tar.gz"
+    log "codex ${v}: downloading ${asset}.tar.gz"
+    if ! "${CURL[@]}" --max-time 900 -o "${stage}/pkg.tar.gz" "${url}"; then
+        err "codex ${v}: download failed, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    if ! echo "${digest}  ${stage}/pkg.tar.gz" | sha256sum -c --status -; then
+        err "codex ${v}: SHA256 mismatch, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    pkg="${stage}/pkg"
+    mkdir "${pkg}" && tar xzf "${stage}/pkg.tar.gz" -C "${pkg}" --no-same-owner && rm -f "${stage}/pkg.tar.gz"
+    if [[ ! -x "${pkg}/bin/codex" || ! -x "${pkg}/bin/codex-code-mode-host" || ! -x "${pkg}/bin/codex-exec-server" \
+        || ! -x "${pkg}/codex-resources/bwrap" || "$(jq -r '.version // empty' "${pkg}/codex-package.json" 2> /dev/null)" != "${v}" \
+        || "$("${pkg}/bin/codex" --version 2> /dev/null | awk 'NR == 1 {print $NF}')" != "${v}" ]]; then
+        err "codex ${v}: the package is incomplete or reports another version, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    rm -rf "${STORE:?}/codex/${v}"
+    mv "${pkg}" "${STORE}/codex/${v}" || {
+        rm -rf "${stage}"
+        return 1
+    }
+    rm -rf "${stage}"
+    codex_activate "${STORE}/codex/${v}" || return 1
+    set_current codex "${v}"
+    log "codex ${v} is active (new processes use it; running ones keep the old binary)"
+}
+
+# --- hc-tui --------------------------------------------------------------------------------------------------------
+hc_tui_install() { # VERSION
+    local v="$1" asset base sums expected stage hc_v
+    hc_v=$(live_version hc)
+    if valid_ver "${hc_v}" && ver_gt "${HC_MIN_FOR_TUI}" "${hc_v}"; then
+        err "hc-tui ${v}: the running hc ${hc_v} is older than ${HC_MIN_FOR_TUI}, which hc-tui supports; update hc first"
+        return 1
+    fi
+    asset="hc-tui-${v}-${ARCH}-unknown-linux-musl.tar.gz"
+    base="${GITHUB}/followcat/hc-tui/releases/download/v${v}"
+    if ! sums=$("${CURL[@]}" --max-time 60 "${base}/sha256sums.txt"); then
+        err "hc-tui ${v}: sha256sums.txt not available, nothing changed"
+        return 1
+    fi
+    expected=$(awk -v a="${asset}" '{n = $2; sub(/^\*/, "", n); if (n == a) print $1}' <<< "${sums}")
+    if [[ ! "${expected}" =~ ^[0-9a-f]{64}$ ]]; then
+        err "hc-tui ${v}: no SHA256 listed for ${asset}, not installing"
+        return 1
+    fi
+    mkdir -p "${STORE}/hc-tui"
+    stage=$(mktemp -d "${STORE}/hc-tui/.staging.XXXXXX") || return 1
+    log "hc-tui ${v}: downloading ${asset}"
+    if ! "${CURL[@]}" --max-time 300 -o "${stage}/pkg.tar.gz" "${base}/${asset}"; then
+        err "hc-tui ${v}: download failed, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    if ! echo "${expected}  ${stage}/pkg.tar.gz" | sha256sum -c --status -; then
+        err "hc-tui ${v}: SHA256 mismatch, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    tar xzf "${stage}/pkg.tar.gz" -C "${stage}" --no-same-owner hc-tui 2> /dev/null
+    if [[ ! -x "${stage}/hc-tui" ]] || ! "${stage}/hc-tui" --version 2> /dev/null | grep -qF "${v}"; then
+        err "hc-tui ${v}: the binary is missing or reports another version, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    ensure_stored hc-tui || log "hc-tui: could not save the running version for a rollback"
+    if ! { store_put hc-tui "${v}" "${stage}/hc-tui" && swap_live hc-tui "${stage}/hc-tui"; }; then
+        err "hc-tui ${v}: could not install, nothing changed"
+        rm -rf "${stage}"
+        return 1
+    fi
+    rm -rf "${stage}"
+    set_current hc-tui "${v}"
+    stamp_live hc-tui
+    log "hc-tui ${v} is active (a running client keeps the old version until it is restarted)"
+}
+
+# --- hc ------------------------------------------------------------------------------------------------------------
+hc_core_pid() { pgrep -f "^${BIN_DIR}/herdr-core serve" | head -n 1; }
+hc_update() { # VERSION (the latest release, already known to be newer)
+    local pid out rc restarted E=() gen extra=()
+    gen=$(hc_generation) || gen=""
+    if [[ "${gen}" != "${HC_GENERATION}" ]]; then
+        err "hc $1: the release has protocol generation '${gen}', hc-tui supports ${HC_GENERATION}; not updating (see \`hc update --help\`)"
+        return 1
+    fi
+    pid=$(hc_core_pid)
+    if [[ -z "${pid}" ]] || ! mapfile -d '' -t E < "/proc/${pid}/environ" 2> /dev/null || [[ ${#E[@]} -eq 0 ]]; then
+        err "hc: no running hc core to take the environment from (the watchdog restarts it within seconds), try again"
+        return 1
+    fi
+    ensure_stored hc || log "hc: could not save the running version"
+    [[ -z "${HERDR_RELEASES_URL:-}" ]] || extra=("HERDR_RELEASES_URL=${HERDR_RELEASES_URL}")
+    # The restarted core gets the environment of THIS call, so it is the core's own (marker, tokens, PATH, HC_SOCKET).
+    out=$(
+        cd /homeassistant 2> /dev/null || cd / || exit 1
+        env -i "${E[@]}" "${extra[@]}" "${BIN_DIR}/hc" update --json
+    )
+    rc=$?
+    if [[ ${rc} -ne 0 ]]; then
+        err "hc update failed (exit ${rc}): ${out}"
+        return 1
+    fi
+    restarted=$(jq -r '.restarted // false' <<< "${out}" 2> /dev/null)
+    log "hc update: $(jq -c . <<< "${out}" 2> /dev/null || echo "${out}")"
+    adopt hc
+    log "hc is now $(live_version hc) (core restarted: ${restarted}; terminals and their programs keep running)"
+}
+
+# --- adopt / boot --------------------------------------------------------------------------------------------------
+# adopt TOOL -- persist what is live when the file changed behind our back (`hc update`, `hc-tui --upgrade`)
+adopt() {
+    local t="$1" live v
+    live="${BIN_DIR}/$(bin_file "${t}")"
+    [[ -x "${live}" ]] || return 0
+    [[ "$(stat -c %Y "${live}" 2> /dev/null)" != "$(cat "${STORE}/${t}/.live-mtime" 2> /dev/null)" ]] || return 0
+    v=$(live_version "${t}")
+    valid_ver "${v}" || return 0 # half-written file: retried on the next call
+    if [[ "${v}" != "$(ptr "${t}" current)" || ! -x "${STORE}/${t}/${v}/$(bin_file "${t}")" ]]; then
+        ensure_stored "${t}" && log "${t} ${v} is persisted in the store"
+    fi
+    stamp_live "${t}"
+    refresh_surface
+}
+boot_single() {
+    local t="$1" s c
+    s=$(live_version "${t}")
+    valid_ver "${s}" || {
+        err "${t}: the image binary does not report a version, left as is"
+        return 1
+    }
+    mkdir -p "${STORE}/${t}"
+    ptr_set "${t}" seed "${s}"
+    c=$(ptr "${t}" current)
+    if valid_ver "${c}" && ver_gt "${c}" "${s}" && store_has "${t}" "${c}"; then
+        if swap_live "${t}" "${STORE}/${t}/${c}/$(bin_file "${t}")"; then
+            log "${t} ${c} (persisted) is newer than the image's ${s} and stays active"
+        else
+            err "${t}: could not activate the persisted ${c}, the image's ${s} stays"
+        fi
+    elif [[ "${c}" != "${s}" ]]; then
+        # The image is at least as new as everything persisted (or nothing is): it wins, pointers follow.
+        set_current "${t}" "${s}"
+        log "${t} ${s} from the image is active"
+    fi
+    stamp_live "${t}"
+}
+boot_codex() {
+    local s c dir
+    s=$(seed_version codex)
+    valid_ver "${s}" || {
+        err "codex: no seed in ${SEED_CODEX}, launchers left as is"
+        return 1
+    }
+    c=$(ptr codex current)
+    if valid_ver "${c}" && ver_gt "${c}" "${s}" && [[ -x "${STORE}/codex/${c}/bin/codex" ]]; then
+        dir="${STORE}/codex/${c}"
+        log "codex ${c} (persisted) is newer than the image's ${s} and stays active"
+    else
+        dir="${SEED_CODEX}"
+        if [[ "${c}" != "${s}" ]]; then
+            set_current codex "${s}"
+            log "codex ${s} from the image is active"
+        fi
+    fi
+    codex_activate "${dir}"
+}
+refresh_surface() { # versions.json (web UI) and the MOTD line follow the live versions
+    local cx hct hc tmp
+    cx=$(live_version codex)
+    hct=$(live_version hc-tui)
+    hc=$(live_version hc)
+    if [[ -f "${VERSIONS_JSON}" ]] && tmp=$(jq -c --arg cx "${cx}" --arg hct "${hct}" --arg hc "${hc}" \
+        '.codex = $cx | .hc_tui = $hct | .hc = $hc' "${VERSIONS_JSON}" 2> /dev/null) && [[ -n "${tmp}" ]]; then
+        printf '%s\n' "${tmp}" > "${VERSIONS_JSON}"
+    fi
+    if [[ -f "${MOTD_FILE}" ]]; then
+        sed -i -E "s/(\|  hc )[^ ]+/\1${hc}/; s/(\|  hc-tui )[^ ]+/\1${hct}/; s/(\|  codex )[^ ]*/\1${cx}/" "${MOTD_FILE}"
+    fi
+}
+
+# --- check / rollback ----------------------------------------------------------------------------------------------
+check_tool() { # TOOL -> one table row
+    local t="$1" cur seed latest status
+    cur=$(live_version "${t}")
+    seed=$(seed_version "${t}")
+    if latest=$(latest_of "${t}"); then
+        if ver_gt "${latest}" "${cur}"; then status="update available"; else status="up to date"; fi
+    else
+        latest="?"
+        status="latest version not reachable"
+    fi
+    printf '%-8s %-12s %-12s %-12s %s\n' "${t}" "${cur:-?}" "${seed:--}" "${latest}" "${status}"
+}
+update_tool() { # TOOL
+    local t="$1" cur latest
+    cur=$(live_version "${t}")
+    if ! latest=$(latest_of "${t}"); then
+        err "${t}: could not determine the latest release (network or an unusual tag), nothing changed"
+        return 1
+    fi
+    if ! ver_gt "${latest}" "${cur}"; then
+        log "${t} ${cur} is up to date (latest release: ${latest})"
+        return 0
+    fi
+    log "${t}: ${cur} -> ${latest}"
+    case "${t}" in
+        codex) codex_install "${latest}" ;;
+        hc-tui) hc_tui_install "${latest}" ;;
+        hc) hc_update "${latest}" ;;
+    esac
+}
+rollback_tool() { # TOOL
+    local t="$1" prev cur
+    prev=$(ptr "${t}" previous)
+    cur=$(live_version "${t}")
+    if [[ -z "${prev}" ]] || ! store_has "${t}" "${prev}"; then
+        err "${t}: no previous version to roll back to"
+        return 1
+    fi
+    if [[ "${t}" == codex ]]; then
+        codex_activate "$(codex_dir "${prev}")" || return 1
+    else
+        ensure_stored "${t}" || true
+        swap_live "${t}" "${STORE}/${t}/${prev}/$(bin_file "${t}")" || return 1
+        stamp_live "${t}"
+    fi
+    # previous and current swap places, so a second rollback goes forward again
+    ptr_set "${t}" current "${prev}"
+    ptr_set "${t}" previous "${cur}"
+    log "${t} rolled back: ${cur} -> ${prev} (the other version is kept for \`tool-update --rollback ${t}\`)"
+}
+
+usage() {
+    cat << 'EOF'
+usage: tool-update [codex|hc-tui|hc|all] [--check]
+       tool-update --rollback codex|hc-tui
+  --check     show installed, image and latest version, change nothing
+  --rollback  switch back to the previous version (a second call goes forward again)
+EOF
+}
+
+# --- main ----------------------------------------------------------------------------------------------------------
+MODE=update
+TARGETS=()
+GOT_ALL=0
+for a in "$@"; do
+    case "${a}" in
+        --check) MODE=check ;;
+        --rollback) MODE=rollback ;;
+        --boot) MODE=boot ;;
+        --adopt) MODE=adopt ;;
+        codex | hc-tui | hc) TARGETS+=("${a}") ;;
+        all) GOT_ALL=1 ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+EXPLICIT=${#TARGETS[@]}
+if [[ ${GOT_ALL} -eq 1 || ${EXPLICIT} -eq 0 ]]; then TARGETS=(codex hc-tui hc); fi
+
+mkdir -p "${STORE}"
+exec 9> "${STORE}/.lock"
+if [[ "${MODE}" == adopt ]]; then
+    flock -n 9 || exit 0
+    adopt hc
+    adopt hc-tui
+    exit 0
+fi
+if [[ "${MODE}" != check ]] && ! flock -w 300 9; then
+    err "another tool-update is running"
+    exit 1
+fi
+
+RC=0
+case "${MODE}" in
+    boot)
+        rm -rf "${STORE}"/*/.staging.* "${STORE}"/*/.put.* # leftovers of an interrupted run
+        boot_codex || RC=1
+        boot_single hc-tui || RC=1
+        boot_single hc || RC=1
+        ;;
+    check)
+        printf '%-8s %-12s %-12s %-12s %s\n' tool installed image latest status
+        for t in "${TARGETS[@]}"; do check_tool "${t}"; done
+        ;;
+    rollback)
+        if [[ ${EXPLICIT} -ne 1 || ${GOT_ALL} -eq 1 ]]; then
+            err "name exactly one tool: tool-update --rollback codex|hc-tui"
+            exit 2
+        fi
+        if [[ "${TARGETS[0]}" == hc ]]; then
+            err "hc has no rollback here; install a build with \`hc update --from <file> --force\`"
+            exit 2
+        fi
+        rollback_tool "${TARGETS[0]}" || RC=1
+        refresh_surface
+        ;;
+    update)
+        for t in "${TARGETS[@]}"; do update_tool "${t}" || RC=1; done
+        refresh_surface
+        ;;
+esac
+exit "${RC}"

@@ -18,7 +18,7 @@ class BuildMetadataTests(unittest.TestCase):
             addon.mkdir()
             (addon / "build.yaml").write_text(
                 'build_from:\n  # amd64: "wrong-image"\n  amd64: "example/base:stable"\n'
-                'args:\n  VERSION: "1.2.3"\n  OPENCODE_VERSION: "2.2.6"\n'
+                'args:\n  VERSION: "1.2.3"\n  YQ_VERSION: "4.54.3"\n'
                 '  CODEX_VERSION: "0.167.0"\n  HC_VERSION: "0.1.23"\n'
             )
             (addon / "config.yaml").write_text('version: "1.2.3-4"\n')
@@ -36,5 +36,5 @@ class BuildMetadataTests(unittest.TestCase):
             self.assertIn('--build-arg BUILD_VERSION="1.2.3-4"', result.stdout)
             self.assertIn('--build-arg BUILD_FROM="example/base:stable"', result.stdout)
             self.assertIn('-t "local/fixture:1.2.3-4"', result.stdout)
-            self.assertNotIn("2.2.6", result.stdout)
+            self.assertNotIn("4.54.3", result.stdout)
             self.assertNotIn("wrong-image", result.stdout)
