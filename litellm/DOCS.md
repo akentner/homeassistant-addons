@@ -110,7 +110,9 @@ Secrets are configured via the HA Add-on Configuration tab (not `secrets.yaml`).
 | `postgres.max_connections`            | int    | `20`       | Postgres `max_connections` setting (**restart required**)               |
 | `postgres.log_min_duration_statement` | int    | `1000`     | Query log threshold (ms; SIGHUP-reloadable; `0` = log all)              |
 
-Each `env.*` list entry has two fields: `name` (UPPER_SNAKE_CASE POSIX env-var name) and `value` (string).
+Each `env.*` list entry has two fields: `name` (UPPER_SNAKE_CASE POSIX env-var name) and `value` (string). For
+`env.litellm` and `env.valkey` the `value` is a password field: masked in the UI and not returned in plain text by the
+Supervisor API. `env.postgres` values stay plain strings.
 
 ## Extra Env Vars
 

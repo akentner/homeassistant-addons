@@ -1,6 +1,6 @@
 name: "LiteLLM"
 description: "OpenAI-compatible API gateway with bundled PostgreSQL — virtual keys, spend tracking, model routing."
-version: "1.112.1-0"
+version: "1.112.1-1"
 homeassistant: "2026.7.1"
 slug: "litellm"
 init: false
@@ -53,13 +53,13 @@ schema:
   env:
     litellm:
       - name: "match(^[A-Z][A-Z0-9_]*$)"
-        value: "str"
+        value: "password"
     postgres:
       - name: "match(^[A-Z][A-Z0-9_]*$)"
         value: "str"
     valkey:
       - name: "match(^[A-Z][A-Z0-9_]*$)"
-        value: "str"
+        value: "password"
   postgres:
     shared_buffers: "str?"
     max_connections: "int(5,200)?"
