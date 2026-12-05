@@ -19,15 +19,15 @@ Examples:
 - `authentik/v2026.8.0`
 - `coding-assistants/v1.0.0-alpha45`
 - `gatus/v5.36.0`
-- `markdown-renderer/v1.1.0-23`
+- `markdown-renderer/v1.1.0.24`
 - `meridian/v1.62.7`
 - `network-tools/v0.4.0`
-- `phone-logger/v1.0.6-0`
+- `phone-logger/v1.0.6.1`
 
 `<addon-name>` is exactly the directory name under the repo root. `<version>` is the value of `args.VERSION` in
 `build.yaml`, with no further prefix — the `v` sits between the directory and the version by convention, not in the
 version itself. CalVer is supported (`authentik/v2026.8.0`); pre-release and subpatch suffixes are preserved
-(`v1.0.0-alpha45`, `v1.0.6-0`).
+(`v1.0.0-alpha45`, `v1.0.6.1`). Old tags with a dash counter stay as history.
 
 A single workflow, `.github/workflows/build.yml`, builds every add-on in this repository. It triggers on a `push` to
 `main` that touches **anything inside an add-on directory** — the filter is `paths: "*/**"` with the non-add-on
@@ -199,10 +199,10 @@ it does not change `make release`.
 
    Internally this invokes `internal/update-version.py`, which:
 
-   - edits `authentik/config.yaml` → `version: "2026.8.0-0"`
+   - edits `authentik/config.yaml` → `version: "2026.8.0.0"`
    - edits `authentik/build.yaml` → `args.VERSION: "2026.8.0"`
    - edits the `vX.Y.Z` badge in `authentik/README.md`
-   - creates the annotated tag `authentik/v2026.8.0`
+   - creates the annotated tag `authentik/v2026.8.0.0`
    - pushes that tag to origin
 
    The Makefile then runs `make validate-versions` (`Makefile:201-203`). Note the ordering: `update-version.py` has
@@ -234,7 +234,7 @@ it does not change `make release`.
    make release ADDON=authentik VERSION=2026.8.0 GITHUB_RELEASE=yes
    ```
 
-   This invokes `gh release create authentik/v2026.8.0 --generate-notes` after the tag is pushed. If `gh` is not
+   This invokes `gh release create authentik/v2026.8.0.0 --generate-notes` after the tag is pushed. If `gh` is not
    installed it prints the command for manual execution.
 
 ## Patch flow (subpatch bump without `make update-version`)
@@ -242,10 +242,10 @@ it does not change `make release`.
 For local-only fixes that do not change the upstream-tracked version, just edit the subpatch directly:
 
 ```bash
-# Edit config.yaml from 2026.8.0-0 to 2026.8.0-1, build.yaml stays at 2026.8.0
+# Edit config.yaml from 2026.8.0.0 to 2026.8.0.1, build.yaml stays at 2026.8.0
 # Then:
-git tag authentik/v2026.8.0-1
-git push origin authentik/v2026.8.0-1
+git tag authentik/v2026.8.0.1
+git push origin authentik/v2026.8.0.1
 ```
 
 This bypasses `update-version.py`. The pre-push hook (`internal/check-version-tags.sh`) reports a missing tag only when

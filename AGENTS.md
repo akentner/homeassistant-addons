@@ -34,15 +34,20 @@ The `.upstream.yaml` enables daily automatic checks for upstream releases and pa
 
 **IMPORTANT: This project uses a unique 3-file versioning system that MUST be kept in sync.**
 
-| File               | Format    | Example   | Rule                                                      |
-| ------------------ | --------- | --------- | --------------------------------------------------------- |
-| `config.yaml`      | `X.Y.Z-N` | `1.7.3-0` | **Always** use subpatch format with dash-separated number |
-| `build.yaml`       | `X.Y.Z`   | `1.7.3`   | Upstream binary version, NO subpatch                      |
-| `README.md` badges | `vX.Y.Z`  | `v1.7.3`  | Display version with `v` prefix in badges/links           |
+| File               | Format    | Example   | Rule                                                     |
+| ------------------ | --------- | --------- | -------------------------------------------------------- |
+| `config.yaml`      | `X.Y.Z.N` | `1.7.3.0` | **Always** use subpatch format with a dotted fourth part |
+| `build.yaml`       | `X.Y.Z`   | `1.7.3`   | Upstream binary version, NO subpatch                     |
+| `README.md` badges | `vX.Y.Z`  | `v1.7.3`  | Display version with `v` prefix in badges/links          |
+
+Why the dot: Home Assistant's AwesomeVersion cannot order the old dash counter (a two-digit counter compares wrongly),
+so the update entity stays `off` while the Supervisor reports an update. The dotted four-part form orders correctly;
+measured results in [`docs/UPDATE_VERSION.md`](docs/UPDATE_VERSION.md#version-format-and-why). The tools reject the dash
+counter; pre-release `X.Y.Z-{alpha|beta|rc}N` is unchanged.
 
 **Versioning rules:**
 
-- **Subpatch (`-N`) bumps** are for changes that don't touch the add-on's program logic:
+- **Subpatch (`.N`) bumps** are for changes that don't touch the add-on's program logic:
   - Dockerfile changes (new/changed apk packages, base-image bumps, build-arg tweaks)
   - ConfigFlow-only changes (YAML schema / option order / default values / DOCS+README copy)
   - Forcing a new version rollout (e.g. when HA Supervisor caches the previous one and doesn't surface an "update
@@ -50,7 +55,7 @@ The `.upstream.yaml` enables daily automatic checks for upstream releases and pa
 - **SemVer (`X.Y.Z`) bumps** are for program-logic changes:
   - Upstream binary or library updates
   - Add-on's own scripts (Python, shell) — new features, refactors, bug fixes in behavior
-  - When SemVer changes, the subpatch **resets to `-0`**
+  - When SemVer changes, the subpatch **resets to `.0`**
 - Use `make update-version ADDON=<name> VERSION=<x.y.z>` — never edit versions manually
 - **Validation is enforced by pre-commit hook:** `internal/validate-versions.sh` checks all three files match
 
@@ -58,9 +63,9 @@ The `.upstream.yaml` enables daily automatic checks for upstream releases and pa
 
 | Bump                  | Why                                                                      | Category      |
 | --------------------- | ------------------------------------------------------------------------ | ------------- |
-| `0.2.3-1` → `0.3.0-0` | New `mdns_scan.py` + tests + verify script                               | Program logic |
-| `0.3.0-0` → `0.3.0-1` | `avahi-utils` → `avahi-tools` (Alpine package rename)                    | Dockerfile    |
-| `0.3.0-1` → `0.4.0-0` | Collapse 3 mDNS entities → 1 binary sensor + arping attribute enrichment | Program logic |
+| `0.2.3.1` → `0.3.0.0` | New `mdns_scan.py` + tests + verify script                               | Program logic |
+| `0.3.0.0` → `0.3.0.1` | `avahi-utils` → `avahi-tools` (Alpine package rename)                    | Dockerfile    |
+| `0.3.0.1` → `0.4.0.0` | Collapse 3 mDNS entities → 1 binary sensor + arping attribute enrichment | Program logic |
 
 **Why this design:** Separates upstream version tracking (build.yaml) from add-on-specific patches (config.yaml
 subpatch). Enables automated upstream sync while allowing local bug fixes without breaking the sync mechanism.
@@ -84,7 +89,7 @@ upstream:
   version_strip: "^v" # Remove v prefix from version
 
 addon:
-  version_pattern: "sync" # Use same version as upstream (auto-increment subpatch to -0)
+  version_pattern: "sync" # Use same version as upstream (subpatch counter reset to .0)
 ```
 
 **When adding new add-ons:** Include `.upstream.yaml` with proper repository configuration. Without it, the add-on won't
@@ -101,8 +106,8 @@ critical points and common workflows below.
 
 Critical points:
 
-- `VERSION=X.Y.Z` resets subpatch to `-0`. To preserve an existing `-N`, pass the full `X.Y.Z-N`.
-- Git tags use `<addon>/v<config_version>` (subpatch-suffixed, matches OCI image tag). The pre-push hook also accepts
+- `VERSION=X.Y.Z` resets subpatch to `.0`. To preserve an existing `.N`, pass the full `X.Y.Z.N`.
+- Git tags use `<addon>/v<config_version>` (includes the counter, matches OCI image tag). The pre-push hook also accepts
   the legacy `v<build_version>` form for older addons, and skips the tag requirement entirely for add-ons on the
   `LOCAL_BUILD_ADDONS` allowlist in `internal/check-version-tags.sh` — those are built locally by the Supervisor and
   never pulled from ghcr.io. Do not reinstate an unconditional tag requirement; check that allowlist first.
@@ -188,7 +193,7 @@ make validate-addons        # Validates add-on configs
 1. Create directory: `{addon-name}/`
 2. Add required files: `config.yaml`, `build.yaml`, `Dockerfile`, `run.sh`, `README.md`, `.upstream.yaml`
 3. Update root `README.md` to list new add-on
-4. Version in `config.yaml` should be `X.Y.Z-0` format
+4. Version in `config.yaml` should be `X.Y.Z.0` format
 5. Run `make validate-addons` to verify config structure
 
 ### Updating an add-on to a new upstream release
@@ -204,10 +209,10 @@ make validate-addons        # Validates add-on configs
 2. Bump subpatch via the tool with `NO_TAG=yes NO_PUSH=yes` (keeps iteration local):
 
    ```bash
-   make update-version ADDON=<addon-name> VERSION=1.7.3-1 NO_TAG=yes NO_PUSH=yes
+   make update-version ADDON=<addon-name> VERSION=1.7.3.1 NO_TAG=yes NO_PUSH=yes
    ```
 
-   The `VERSION=X.Y.Z-N` format preserves the current SemVer base (`build.yaml` is NOT changed).
+   The `VERSION=X.Y.Z.N` format preserves the current SemVer base (`build.yaml` is NOT changed).
 
 3. Pre-commit hook validates the new version is consistent
 4. Commit normally. Push the tag later (see [`docs/UPDATE_VERSION.md`](docs/UPDATE_VERSION.md)) when shipping.
@@ -220,12 +225,12 @@ make validate-addons        # Validates add-on configs
 
 ## 🚨 Critical Gotchas
 
-1. **Never manually edit versions.** Use `make update-version` — even for subpatch bumps (pass `VERSION=X.Y.Z-N`). The
+1. **Never manually edit versions.** Use `make update-version` — even for subpatch bumps (pass `VERSION=X.Y.Z.N`). The
    three-file sync is enforced by validation, so manual changes will fail pre-commit. Full reference:
    [`docs/UPDATE_VERSION.md`](docs/UPDATE_VERSION.md).
 
-2. **Subpatch always resets to -0 on upstream update.** When upstream releases new version, the automation sets subpatch
-   back to `-0`. This is intentional—local fixes are temporary.
+2. **Subpatch always resets to .0 on upstream update.** When upstream releases new version, the automation sets subpatch
+   back to `.0`. This is intentional—local fixes are temporary.
 
 3. **YAML special tags:** Pre-commit uses `check-yaml --unsafe` to allow Home Assistant custom YAML tags (like
    `!secret`, `!include`). Normal YAML validators would fail on these.
