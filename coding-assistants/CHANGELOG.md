@@ -7,7 +7,7 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
-## [1.3.3-8] - 2026-12-05
+## [1.3.3-14] - 2026-12-05
 
 ### Removed (breaking)
 
@@ -42,12 +42,12 @@ are gone. If Home Assistant refuses the saved options after the update, remove `
     and `node_modules` that no entry point of the server reaches; 373 MB → 81 MB), scenario `ovis` stays green,
   - the npm layer holds only `fx` and `mcp-server-mysql` and no npm cache (673 MB → 161 MB),
   - OpenCode binary layer (514 MB) gone.
-- `internal/refresh-pins-ci.sh` runs the remaining pin scripts only (tools, Codex).
+- `internal/refresh-pins-ci.sh` runs the remaining pin scripts only (tools, Codex, hc).
 - The uv wheel cache (`/root/.cache/uv`, ~330 MB in two layers) is no longer written during the build: `uv pip install`
   and `uv tool install graphifyy` run with `UV_NO_CACHE=1` (set per `RUN`, not as `ENV`), so `uv` at runtime still
   caches normally (unpacked 4.10 GB → 3.67 GB, compressed 1.01 GB → 0.93 GB).
 
-## [1.3.3-7] - 2026-12-04
+## [1.3.3-13] - 2026-12-05
 
 ### Added
 
@@ -70,7 +70,7 @@ are gone. If Home Assistant refuses the saved options after the update, remove `
 - Not tested against a real Home Assistant ingress, over HTTPS (`Secure` cookies), for the file viewer and media, or for
   installing Ovis as a PWA. See the Web UI section in `DOCS.md`.
 
-## [1.3.3-6] - 2026-12-04
+## [1.3.3-12] - 2026-12-05
 
 ### Changed
 
@@ -92,9 +92,58 @@ are gone. If Home Assistant refuses the saved options after the update, remove `
 
 - The herdr plugins `herdr-subagent-watch` and `herdr-claude-limits` (`/opt/herdr-plugins`).
 - **The web UI for agents at `/services/` (herdr-web-service) and its Services tab, including the option
-  `herdr_web_password` and the nginx `/services/` route** (superseded by Ovis in 1.3.3-7). The web terminal and SSH are
+  `herdr_web_password` and the nginx `/services/` route** (superseded by Ovis in 1.3.3-13). The web terminal and SSH are
   unaffected. A leftover `herdr_web_password` in the add-on configuration is ignored by the Supervisor.
 - Terminals of a herdr session running during the update end with the add-on restart.
+
+## [1.3.3-11] - 2026-12-03
+
+### Changed
+
+- delta 0.22.0 → 0.23.0 (SHA256 pin refreshed).
+- lazygit 0.66.3 → 0.67.0 (SHA256 pin refreshed).
+
+## [1.3.3-10] - 2026-12-03
+
+### Changed
+
+- opencode 2.4.1 → 2.4.4 (SHA256 pin refreshed).
+
+## [1.3.3-9] - 2026-12-03
+
+### Changed
+
+- codex 0.172.0 → 0.173.0 (SHA256 pin refreshed).
+
+## [1.3.3-8] - 2026-12-02
+
+### Changed
+
+- hc 0.1.22 → 0.1.23 (SHA256 pin refreshed).
+
+## [1.3.3-7] - 2026-11-28
+
+### Changed
+
+- The `map` entries now use the current Home Assistant app map types: `addons` → `local_apps` and `all_addon_configs` →
+  `all_app_configs`, both read-write with explicit mount paths `/addons` and `/addon_configs` (unchanged for users). The
+  add-on now declares `homeassistant: 2026.7.1` and requires Supervisor >= 2026.07.1.
+
+### Added
+
+- `hc` (herdr-core CLI 0.1.22) is installed in the image, pinned with SHA256 like `herdr` (`herdr-core` plus an `hc`
+  symlink in `/usr/local/bin`).
+- The `hc` configuration (`~/.config/herdr-core`: `config.toml` and `templates/`) is persisted under
+  `/data/.config/herdr-core` (mode 700) and survives container restarts.
+
+## [1.3.3-6] - 2026-11-26
+
+### Changed
+
+- opencode 2.3.2 → 2.4.1 (SHA256 pin refreshed).
+- codex 0.171.0 → 0.172.0 (SHA256 pin refreshed).
+- delta 0.21.2 → 0.22.0 (SHA256 pin refreshed).
+- atuin 18.25.0 → 18.25.1 (SHA256 pin refreshed).
 
 ## [1.3.3-5] - 2026-11-22
 

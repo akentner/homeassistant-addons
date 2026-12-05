@@ -9,6 +9,7 @@ import argparse
 import logging
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -35,7 +36,9 @@ from app.gitops import (
 from app.logsetup import setup_logging
 from app.options import Options, OptionsError, RepoSpec, load_options
 from app.paths import Paths
+from app.registration import Registrar
 from app.status import StatusWriter
+from app.supervisor import SupervisorClient, read_token
 
 LOG = logging.getLogger("mrp.sync")
 
@@ -152,6 +155,10 @@ class SyncService:
 
     The trigger file is polled every second while idle and unlinked before a cycle starts, so requests that arrive
     during a cycle survive and coalesce into exactly one more cycle. The interval restarts after every cycle.
+
+    The loop also wakes for Supervisor work (`supervisor`, e.g. a store reload deferred to the next window); that work
+    runs in this thread through `Registrar.run_due`, never fetches and is never a sync cycle, so `status.json`
+    `sync.reason` stays one of `startup`, `interval`, `request`.
     """
 
     POLL_SECONDS = 1.0
@@ -166,6 +173,7 @@ class SyncService:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         wall: Callable[[], float] = time.time,
+        registrar: Registrar | None = None,
     ) -> None:
         self.paths = paths
         self.options = options
@@ -174,21 +182,28 @@ class SyncService:
         self.clock = clock
         self.sleep = sleep
         self.wall = wall
+        self.registrar = registrar
         self.stop = threading.Event()
         self.next_due: float | None = None
         self.writer = StatusWriter(paths, options.repositories, upstream.overridden, options.sync_interval)
+        self.writer.on_head_change = self._note_head_change
 
     @property
     def interval_seconds(self) -> int:
         return self.options.sync_interval * 60
 
     def wait_reason(self) -> str | None:
-        """Block until the next cycle is due: `request`, `interval`, or None once `stop` is set."""
+        """Block until the next cycle or Supervisor work is due.
+
+        Returns `request`, `supervisor`, `interval`, or None once `stop` is set.
+        """
         while True:
             if self.stop.is_set():
                 return None
             if self.paths.trigger_file.exists():
                 return "request"
+            if self.registrar is not None and self.registrar.work_due():
+                return "supervisor"
             if self.next_due is None or self.clock() >= self.next_due:
                 return "interval"
             self.sleep(self.POLL_SECONDS)
@@ -202,6 +217,21 @@ class SyncService:
         finally:
             self.writer.end_cycle(self.wall() + self.interval_seconds)
             self.next_due = self.clock() + self.interval_seconds
+        if self.registrar is not None and not self.stop.is_set():
+            try:
+                self.registrar.after_cycle(self.writer.snapshot(), frozenset(self.writer.head_changes))
+            except Exception as exc:  # a failing Supervisor or store pass never ends the sync loop
+                self.log.warning("store pass failed: %s", type(exc).__name__)
+
+    def _note_head_change(self, key: str) -> None:
+        """The store reload a moved head owes goes on record before the new head is written (a state write, no
+        Supervisor call): a stop at any later point, also right between the two writes, must not lose it."""
+        if self.registrar is None:
+            return
+        try:
+            self.registrar.note_head_changes((key,))
+        except Exception as exc:
+            self.log.warning("store reload not recorded: %s", type(exc).__name__)
 
     def run_forever(self) -> None:
         removed = cleanup_stale_tmp(self.paths)
@@ -214,7 +244,19 @@ class SyncService:
             reason = self.wait_reason()
             if reason is None:
                 return
+            if reason == "supervisor":
+                self.run_supervisor_work()
+                continue
             self.run_cycle_once(reason)
+
+    def run_supervisor_work(self) -> None:
+        """Due Supervisor work between cycles; a failure is logged with its type and never ends the loop."""
+        if self.registrar is None:
+            return
+        try:
+            self.registrar.run_due()
+        except Exception as exc:
+            self.log.warning("store work failed: %s", type(exc).__name__)
 
 
 def run_disabled(paths: Paths, options: Options, stop: threading.Event | None) -> None:
@@ -269,7 +311,16 @@ def main(argv: list[str] | None = None) -> int:
     if upstream.overridden:
         LOG.warning("test upstream override active: %s", upstream.base)
 
-    service = SyncService(paths, options, upstream, LOG)
+    token = read_token(os.environ)
+    redactor.register([token])
+    registrar: Registrar | None = None
+    try:
+        client = SupervisorClient(token, log=logging.getLogger("mrp.supervisor"))
+        registrar = Registrar(paths, options, client, socket.gethostname(), logging.getLogger("mrp.store"))
+    except Exception as exc:  # serving and syncing go on without store registration
+        LOG.error("store registration disabled: %s", type(exc).__name__)
+
+    service = SyncService(paths, options, upstream, LOG, registrar=registrar)
     service.stop = stop
     if args.once:
         service.run_cycle_once("startup")

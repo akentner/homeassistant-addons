@@ -458,7 +458,7 @@ Renovate (GitHub App, no `postUpgradeTasks`) only bumps the `*_VERSION` values i
 `renovate/*` branch of this repository that touches `coding-assistants/`, the workflow
 `.github/workflows/refresh-pins.yml` runs `internal/refresh-pins-ci.sh`:
 
-- `internal/update-tool-pins.sh` and `update-codex-pins.sh` (Dockerfile ARGs and SHA256 pins),
+- `internal/update-tool-pins.sh`, `update-codex-pins.sh` and `update-hc-pins.sh` (Dockerfile ARGs and SHA256 pins),
 - scenario `drift` of `internal/verify-coding-assistants.sh`,
 - add-on subpatch bump (`make update-version --no-tag` equivalent) plus a CHANGELOG entry, only when the PR has no
   version bump yet,
@@ -476,6 +476,13 @@ container is back at the bundled versions. They are pinned in the image (`HC_VER
 checksums in the `Dockerfile`, mirrored in `build.yaml`); change the pin and rebuild to update permanently. hc is
 downloaded from `releases.herdr.dev` (it has no GitHub releases), hc-tui from its GitHub release; the build verifies the
 SHA256 of both.
+
+Renovate keeps the `hc` pin current: hc has no GitHub releases, so it reads the newest version from
+<https://releases.herdr.dev/core/latest.json> (custom datasource `herdr-core` in `.github/renovate.json`) and bumps
+`HC_VERSION` in `build.yaml`. On that PR `internal/update-hc-pins.sh` copies the version into the `Dockerfile` and takes
+both digests from the manifest of exactly that version (`https://releases.herdr.dev/core/<version>/manifest.json`); it
+aborts without writing when no manifest of that version exists. For a bump outside Renovate run
+`internal/update-hc-pins.sh [VERSION]` by hand.
 
 ## Web UI
 

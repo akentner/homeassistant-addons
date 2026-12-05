@@ -6,9 +6,9 @@ build_from:
 
 args:
   VERSION: "1.3.3"
-  CODEX_VERSION: "0.171.0"
-  CODEX_SHA256_X86_64: "8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3"
-  CODEX_SHA256_AARCH64: "d8c43bee6cf11b01eb18b95f4d7961092bc40228180808859e70dabb7784c1c9"
+  CODEX_VERSION: "0.173.0"
+  CODEX_SHA256_X86_64: "9ea3669c8878de6578d8ad86653362d9f06b2bc285247a15857a7f845ce13dec"
+  CODEX_SHA256_AARCH64: "607daed39194a57a0ce487e8dd201004c7648e2a07e7bda7d03a275f03e1a24c"
   # Pinned release tools: the Dockerfile ARG defaults are mirrored 1:1. Renovate bumps *_VERSION (annotations below);
   # the refresh-pins.yml workflow refreshes digests and Dockerfile (internal/update-tool-pins.sh) on Renovate PRs.
   # renovate: datasource=github-releases depName=mikefarah/yq extractVersion=^v(?<version>.+)$
@@ -20,9 +20,13 @@ args:
   # renovate: datasource=github-releases depName=tsl0922/ttyd
   TTYD_VERSION: "1.7.7"
   TTYD_SHA256_X86_64: "8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
-  # renovate: datasource=github-tags depName=herdrdev/herdr-core extractVersion=^v(?<version>.+)$
+  # hc has no GitHub releases: Renovate reads the newest version from https://releases.herdr.dev/core/latest.json (custom
+  # datasource herdr-core in .github/renovate.json); internal/update-hc-pins.sh refreshes the digests from the version's
+  # manifest.json on Renovate PRs.
+  # renovate: datasource=custom.herdr-core depName=herdr-core
   HC_VERSION: "0.1.23"
   HC_SHA256_X86_64: "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d"
+  HC_SHA256_AARCH64: "7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d"
   # renovate: datasource=github-releases depName=followcat/hc-tui extractVersion=^v(?<version>.+)$
   HC_TUI_VERSION: "0.1.27"
   HC_TUI_SHA256_X86_64: "673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9"
@@ -33,8 +37,8 @@ args:
   EZA_VERSION: "0.23.5"
   EZA_SHA256_X86_64: "35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4"
   # renovate: datasource=github-releases depName=dandavison/delta
-  DELTA_VERSION: "0.21.2"
-  DELTA_SHA256_X86_64: "5d41046c4ada17e7d080e1e5dbbd46544146bb5597e2ab56881a8c594272cd06"
+  DELTA_VERSION: "0.23.0"
+  DELTA_SHA256_X86_64: "eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26"
   # renovate: datasource=github-releases depName=Wilfred/difftastic
   DIFFTASTIC_VERSION: "0.72.0"
   DIFFTASTIC_SHA256_X86_64: "33ea1f003081e9f2422299a434e6040c89085bd9f102b08f3fe30393720d5d4a"
@@ -42,14 +46,14 @@ args:
   YAZI_VERSION: "26.9.1"
   YAZI_SHA256_X86_64: "9b9c39decccf8cb0ff53a7d637d38f8a79d93bbd0099f4ea9c619ef6bb392f5d"
   # renovate: datasource=github-releases depName=atuinsh/atuin extractVersion=^v(?<version>.+)$
-  ATUIN_VERSION: "18.25.0"
-  ATUIN_SHA256_X86_64: "9ebfb49d9f5cc5fb03588315f8f54277fe9e3648bd98de7666a350000670cd19"
+  ATUIN_VERSION: "18.25.1"
+  ATUIN_SHA256_X86_64: "f2bc97588d5aa91f49b992298544e13776df044cb4baf606875c7cc8444e9e00"
   # renovate: datasource=github-releases depName=tealdeer-rs/tealdeer extractVersion=^v(?<version>.+)$
   TEALDEER_VERSION: "1.9.1"
   TEALDEER_SHA256_X86_64: "5a9c3f0691b9cf375ee5c99de802885f3d50498cf686a539e2ddda028eb6b4f6"
   # renovate: datasource=github-releases depName=jesseduffield/lazygit extractVersion=^v(?<version>.+)$
-  LAZYGIT_VERSION: "0.66.3"
-  LAZYGIT_SHA256_X86_64: "0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b"
+  LAZYGIT_VERSION: "0.67.0"
+  LAZYGIT_SHA256_X86_64: "0347b058ceccd067f412e6db1a40217a4161fca53663183ffe34d0ac429a3f87"
   # Ovis (fork akentner/ovis, branch feat/base-path, rebased onto upstream main 71d486632): the full commit, no release
   # tag exists. Not bumped by Renovate; return to an upstream release once the base path lands there (issue
   # devswha/ovis#5316).
