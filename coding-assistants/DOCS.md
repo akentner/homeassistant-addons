@@ -266,6 +266,7 @@ nested shells from attaching again.
 | `shellcheck`   | Shell script linter    |
 | `make`         | Build tool             |
 | `hc`, `hc-tui` | Terminal sessions      |
+| `tool-update`  | Runtime tool updates   |
 | `curl`, `wget` | HTTP utilities         |
 | `mycli`        | MariaDB/MySQL client   |
 | `sqlite3`      | SQLite CLI for HA      |
@@ -419,20 +420,27 @@ When only the core process dies, hc respawns it on its own within seconds, but w
 The watchdog recognizes such a core and replaces it, together with hc's holder process, by one that has the add-on
 environment. In both cases kept terminals come back as fresh shells; running programs are not carried over.
 
+A restart that carries the add-on environment is not touched: `tool-update hc` (and `hc update` or `hc server restart`
+run inside an hc terminal) starts the new core with the environment of its caller, which is the core's own. Terminals
+and their programs survive it.
+
 ## OpenAI Codex
 
 In the browser terminal, **Shift+Enter** sends **Ctrl+J** to insert a newline in Codex. Plain Enter still submits.
 Ctrl+J also works directly. Other Enter modifier combinations are passed through to the terminal.
 
 Codex (`codex`) uses the complete musl release package of [openai/codex](https://github.com/openai/codex), without Node.
-The package lives in `/opt/codex`, including the code-mode host, exec server and bundled sandbox resources. The three
-executables are linked into `/usr/local/bin`; keep the package layout when updating them manually. State lives in
-`CODEX_HOME=/data/.codex` (mode 700, exported for web terminal, SSH and fish): `auth.json`, `config.toml`, `AGENTS.md`
-and the sessions. `sessions/` and `log/` are excluded from backups. `/root/.codex` is a symlink to `/data/.codex`. Codex
-processes started without `CODEX_HOME` (for example a non-interactive SSH command such as a remote app-server: root's
-login shell is bash, which does not read `/etc/profile.d` there) would otherwise write to `/root/.codex`, which is lost
-on every restart together with the login and the sessions. A leftover real `/root/.codex` is merged into `/data/.codex`
-on start without overwriting files.
+The package of the image lives in `/opt/codex`, including the code-mode host, exec server and bundled sandbox resources.
+The three executables in `/usr/local/bin` are launchers that resolve through
+`/data/.local/share/coding-assistants-tools/codex/active` to `/opt/codex` or, after a runtime update, to the newer
+package under `/data` (see [Runtime updates](#runtime-updates)). `codex update` does not work for this layout ("could
+not detect the installation method"); use `tool-update codex`. State lives in `CODEX_HOME=/data/.codex` (mode 700,
+exported for web terminal, SSH and fish): `auth.json`, `config.toml`, `AGENTS.md` and the sessions. `sessions/` and
+`log/` are excluded from backups. `/root/.codex` is a symlink to `/data/.codex`. Codex processes started without
+`CODEX_HOME` (for example a non-interactive SSH command such as a remote app-server: root's login shell is bash, which
+does not read `/etc/profile.d` there) would otherwise write to `/root/.codex`, which is lost on every restart together
+with the login and the sessions. A leftover real `/root/.codex` is merged into `/data/.codex` on start without
+overwriting files.
 
 - **Login:** `codex login --device-auth` (works without a browser in the container), or set the `openai_api_key` option.
 - **Tool context:** TOOLS.md is injected into `/data/.codex/AGENTS.md` as a marked block on every start; text outside
@@ -447,7 +455,8 @@ on start without overwriting files.
 
 ### Updating Codex
 
-The version is pinned in the image: `CODEX_VERSION` and the two package SHA256 digests (`CODEX_SHA256_X86_64`,
+`tool-update codex` installs the latest release at runtime, see [Runtime updates](#runtime-updates). The version in the
+image is only the seed: `CODEX_VERSION` and the two package SHA256 digests (`CODEX_SHA256_X86_64`,
 `CODEX_SHA256_AARCH64`) are `ARG` defaults in the `Dockerfile`, mirrored 1:1 in `build.yaml` (checked by
 `internal/verify-coding-assistants.sh drift`). Renovate opens a PR that bumps `CODEX_VERSION` in both files, but it
 cannot update the digests; see [Renovate PRs and pins](#renovate-prs-and-pins).
@@ -471,11 +480,53 @@ rebasing the branch despite the bot commit (the workflow then runs again). For a
 
 ### Updating hc and hc-tui
 
-`hc update` and `hc-tui --upgrade` replace the binaries only for the running container; the next start of a fresh
-container is back at the bundled versions. They are pinned in the image (`HC_VERSION`, `HC_TUI_VERSION` and the
-checksums in the `Dockerfile`, mirrored in `build.yaml`); change the pin and rebuild to update permanently. hc is
-downloaded from `releases.herdr.dev` (it has no GitHub releases), hc-tui from its GitHub release; the build verifies the
-SHA256 of both.
+`tool-update hc-tui` and `tool-update hc` update them at runtime, see [Runtime updates](#runtime-updates). The versions
+in the image are the seeds (`HC_VERSION`, `HC_TUI_VERSION` and the checksums in the `Dockerfile`, mirrored in
+`build.yaml`; the build verifies the SHA256 of both). hc is downloaded from `releases.herdr.dev` (it has no GitHub
+releases), hc-tui from its GitHub release.
+
+## Runtime updates
+
+Codex, hc-tui and hc can be updated without an add-on update and without a rebuild. The versions in the image are
+**seeds**; a version installed at runtime lives in `/data/.local/share/coding-assistants-tools` and is used at every
+start while it is strictly newer than the seed. An add-on update therefore never downgrades it and never loses it. If
+the image's version is newer (for example after a Renovate bump), the image wins and the older persisted version is kept
+only as the rollback target. Claude Code updates itself as before (see [Claude Code](#updates)).
+
+```bash
+tool-update --check              # installed, image and latest version of all three; changes nothing
+tool-update                      # update all three (or: tool-update codex | hc-tui | hc)
+tool-update --rollback codex     # back to the previous version; a second call goes forward again (also hc-tui)
+```
+
+| Tool     | Latest version from                                            | Checksum                                                                |
+| -------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `codex`  | redirect of `github.com/openai/codex/releases/latest` (no API) | digest GitHub lists for the asset on the release page; none: no install |
+| `hc-tui` | redirect of `github.com/followcat/hc-tui/releases/latest`      | `sha256sums.txt` of the release                                         |
+| `hc`     | `releases.herdr.dev/core/latest.json`                          | checked by `hc update` itself                                           |
+
+- **Safe:** a download, checksum or layout error (Codex and hc-tui are unpacked to a staging directory and must report
+  the release's version) leaves the running install untouched. The switch is one rename. Running processes keep their
+  old binary; a running hc-tui client keeps the old version until it is restarted.
+- **Codex:** the launchers in `/usr/local/bin` point to `.../codex/active/bin/…`, and `active` is one symlink (to the
+  seed `/opt/codex` or a version directory), so all three executables switch together. At most two versions are kept
+  (current and previous); one Codex package is about 465 MB.
+- **hc:** `tool-update hc` runs `hc update`. The core restarts, **terminals and their programs keep running**. hc starts
+  the restarted core with the environment of whoever called `hc update`, not with the old core's, so `tool-update`
+  passes the running core's own environment (marker, tokens, `PATH`, `HC_SOCKET`) to it; the [watchdog](#core-watchdog)
+  then accepts the new core. A release with another protocol generation is not installed. A bare `hc update` inside an
+  hc terminal is safe as well (terminals inherit the core's environment). Run from outside a terminal (for example
+  `ssh host hc update`) it starts a core without the add-on environment, which the watchdog replaces — kept terminals
+  come back as fresh shells; use `tool-update hc` there. hc has no rollback here (`hc update --from <file> --force`
+  installs a build).
+- **hc-tui and hc:** hc-tui reads the capabilities of the core it talks to; it supports official hc from 0.1.18 on
+  (protocol generation 1). `tool-update hc-tui` refuses when the running hc is older.
+- **Bare updates:** `hc update` and `hc-tui --upgrade` also work inside the container (root, `/usr/local/bin`) and are
+  persisted within seconds by the watchdog, but without a staged check or rollback; prefer `tool-update`.
+- **Backups:** `.local/share/coding-assistants-tools` is excluded from backups (size). After a restore the seeds of the
+  installed image are used until the next `tool-update`.
+- There is no background auto-update. `tool-update --check` is the only thing that contacts the release hosts besides an
+  update, and it only runs when you call it. hc-tui's own daily update check stays off (`HC_TUI_NO_UPDATE_CHECK=1`).
 
 Renovate keeps the `hc` pin current: hc has no GitHub releases, so it reads the newest version from
 <https://releases.herdr.dev/core/latest.json> (custom datasource `herdr-core` in `.github/renovate.json`) and bumps

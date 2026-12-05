@@ -38,7 +38,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
 # only); the ARG defaults are mirrored 1:1 in build.yaml (verify scenario `drift`). Renovate bumps the *_VERSION values;
 # on Renovate PRs the workflow refresh-pins.yml refreshes the digests (internal/refresh-pins-ci.sh, which runs
 # internal/update-*-pins.sh) and pushes to the branch; run that script by hand only for non-Renovate bumps. A digest
-# mismatch fails the build.
+# mismatch fails the build. Codex, hc-tui and hc are SEEDS: `tool-update` installs newer releases at runtime under /data,
+# which win at every start while they are newer than the version pinned here (see tool-update and DOCS.md).
 
 # yq — not in Debian repos, install from GitHub
 ARG YQ_VERSION=4.54.3
@@ -371,6 +372,10 @@ RUN mkdir -p /run/sshd
 # Kept next to the end of the file on purpose: a change here must not invalidate the download layers above.
 COPY coding-assistants-attach /usr/local/bin/coding-assistants-attach
 RUN chmod +x /usr/local/bin/coding-assistants-attach
+
+# tool-update — runtime updates of Codex, hc-tui and hc (the pinned versions above are the seeds; see the script header)
+COPY tool-update /usr/local/bin/tool-update
+RUN chmod +x /usr/local/bin/tool-update
 
 ARG BUILD_ARCH
 ARG BUILD_DATE

@@ -7,6 +7,37 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-15] - 2026-12-05
+
+### Added
+
+- **Runtime updates of Codex, hc-tui and hc** with the new command `tool-update` — no add-on update and no rebuild
+  needed for a new release of these three (Claude Code already updated itself):
+  - `tool-update [codex|hc-tui|hc|all] [--check]` and `tool-update --rollback codex|hc-tui`; see _Runtime updates_ in
+    DOCS.md.
+  - The versions in the image are seeds. A version installed at runtime lives in
+    `/data/.local/share/coding-assistants-tools` and is used at every start while it is strictly newer than the seed; an
+    add-on update never downgrades or loses it.
+  - Codex and hc-tui: latest release from the GitHub `releases/latest` redirect (no API call), SHA256 check (Codex: the
+    digest GitHub lists for the asset; hc-tui: `sha256sums.txt`), staging with a `--version` test, switch by one rename,
+    previous version kept for the rollback (at most two versions). A failed download or checksum changes nothing.
+  - hc: `tool-update hc` runs `hc update` (the core restarts, terminals and their programs keep running). `hc update`
+    and `hc server restart` start the new core with the environment of their **caller**, so `tool-update` passes the
+    running core's environment; the core watchdog therefore accepts the new core.
+  - A bare `hc update` or `hc-tui --upgrade` is persisted by the watchdog within seconds. `codex update` cannot detect
+    this installation layout and stays unusable.
+  - hc-tui refuses to update when the running hc is older than 0.1.18; an hc release with another protocol generation is
+    not installed.
+  - `versions.json` and the MOTD follow the installed versions.
+- `backup_exclude`: `.local/share/coding-assistants-tools/*` (one Codex package is about 465 MB).
+- Verify scenarios `tools-boot` and `tools-update`.
+
+### Changed
+
+- `/usr/local/bin/codex`, `codex-code-mode-host` and `codex-exec-server` are launchers that resolve through
+  `/data/.local/share/coding-assistants-tools/codex/active` (to `/opt/codex` unless a newer version is persisted).
+  `hc`/`herdr-core` and `hc-tui` stay regular files at their image paths.
+
 ## [1.3.3-14] - 2026-12-05
 
 ### Removed (breaking)

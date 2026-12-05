@@ -60,12 +60,16 @@ Persistent storage is at `/data`.
 
 ## AI & MCP
 
+- `tool-update [codex|hc-tui|hc|all] [--check]` — update Codex, hc-tui and hc at runtime (no add-on update); `--check`
+  shows installed vs. latest, `--rollback codex|hc-tui` goes back. `hc` restarts its core, terminals and programs keep
+  running. Updates live under `/data` and win over the image while newer
 - `claude` — Claude Code CLI (native installer; updates itself, `claude update`). Auth through the add-on options
   `claude_code_oauth_token` / `anthropic_api_key` or interactively with `claude login`; MCP servers from the add-on
   options are registered for it at user scope
-- `codex` — OpenAI Codex CLI (static binary, state in `CODEX_HOME=/data/.codex`; `/root/.codex` is a symlink to it).
-  Login with `codex login --device-auth` or the add-on option `openai_api_key`. MCP servers (`mcp_servers` option,
-  Zigbee2MQTT, `mariadb-<name>`) are merged into `~/.codex/config.toml` on every start; your own entries win
+- `codex` — OpenAI Codex CLI (static binary, update with `tool-update codex`, state in `CODEX_HOME=/data/.codex`;
+  `/root/.codex` is a symlink to it). Login with `codex login --device-auth` or the add-on option `openai_api_key`. MCP
+  servers (`mcp_servers` option, Zigbee2MQTT, `mariadb-<name>`) are merged into `~/.codex/config.toml` on every start;
+  your own entries win
 - `fff-mcp` — fast file search MCP server (auto-registered for Claude Code and Codex via the `mcp_servers:` config
   block)
 - `node /opt/mcp2zigbee2mqtt/dist/index.js` — Zigbee2MQTT MCP server; auto-registered for Claude Code and Codex when the
