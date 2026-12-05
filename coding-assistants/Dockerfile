@@ -142,7 +142,11 @@ RUN curl -fsSL \
     && chmod +x /usr/local/bin/fff-mcp
 
 # MCP2ZigBee2MQTT — Zigbee2MQTT MCP server for AI assistants (TypeScript, no releases — build from main)
-# g++ is the only extra build dep (python3 and make are already installed above)
+# g++ is the only extra build dep (python3 and make are already installed above). The final layer must hold nothing but
+# the built server: g++ is purged again, and everything the build leaves behind outside /opt/mcp2zigbee2mqtt is removed
+# in the same RUN (npm cache ~80 MB, node-gyp's Node headers ~60 MB, V8 compile cache). better-sqlite3 is compiled from
+# source here; only its .node binary is loaded at runtime, so its vendored SQLite sources and the object files of the
+# build are dropped. The final check opens an in-memory database through the compiled binding.
 # hadolint ignore=DL3003,DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends g++ \
     && mkdir -p /opt/mcp2zigbee2mqtt \
@@ -151,9 +155,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends g++ \
     && (cd /opt/mcp2zigbee2mqtt \
         && npm install \
         && npm run build \
-        && npm prune --omit=dev) \
+        && npm prune --omit=dev \
+        && test -f node_modules/better-sqlite3/build/Release/better_sqlite3.node \
+        && rm -rf node_modules/better-sqlite3/deps node_modules/better-sqlite3/src \
+            node_modules/better-sqlite3/build/Release/obj* node_modules/better-sqlite3/build/Release/.deps \
+            node_modules/better-sqlite3/build/deps node_modules/better-sqlite3/build/Makefile \
+            node_modules/better-sqlite3/build/*.target.mk node_modules/better-sqlite3/build/gyp-mac-tool \
+        && node -e "new (require('better-sqlite3'))(':memory:').close()") \
     && apt-get purge -y --auto-remove g++ \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache/node-gyp /tmp/node-compile-cache
 
 # eza — modern ls replacement, glibc build for Debian
 ARG EZA_VERSION=0.23.5
