@@ -7,6 +7,43 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-8] - 2026-12-05
+
+### Removed (breaking)
+
+The add-on keeps **Claude Code and OpenAI Codex** only. There is no backward compatibility: the options and names below
+are gone. If Home Assistant refuses the saved options after the update, remove `opencode_password` from them.
+
+- **GitHub Copilot CLI** (`copilot`, npm `@github/copilot`).
+- **OpenCode** (`opencode`) and everything around it:
+  - Option **`opencode_password`** and the server on **port `4096/tcp`** (published port and its description). The
+    generated password file `/data/.opencode-password` is no longer used.
+  - Image: the `opencode` binary (`/usr/local/bin/opencode`, `/root/.opencode/bin` → `/data/opencode/bin`,
+    `/opt/opencode-initial`), the build args `OPENCODE_VERSION`, `OPENCODE_SHA256_X86_64` and `OPENCODE_SHA256_AARCH64`
+    (`Dockerfile`, `build.yaml`), the `/root/.opencode/bin` entry in `PATH`, the environment variable
+    `OPENCODE_PASSWORD` of the server process.
+  - Configuration: `/data/.config/opencode/opencode.json` is no longer written or migrated (tool instructions, legacy
+    `mcp` layout, MCP registration of `mcp_servers`, `zigbee2mqtt` and `mariadb-<name>`). MCP registration for Claude
+    Code and Codex is unchanged. The `backup_exclude` entries `.config/opencode/cache/*` and
+    `.local/share/opencode/cache/*`.
+  - UI and docs: the OpenCode rows of the Info view, the `opencode` key of `versions.json` and the MOTD segment, the
+    DOCS sections _OpenCode_, _Upgrading `opencode`_ and `opencode_password`, the OpenCode lines of `TOOLS.md`.
+  - Tooling: `internal/update-opencode-pins.sh`, the OpenCode rules of `.github/renovate.json`, the verify scenario
+    `opencode-state` and the OpenCode asserts of `mcp-servers` and `mcp-integrations`.
+  - Files already on the `/data` volume (`/data/.config/opencode`, `/data/.local/share/opencode`, `/data/opencode`,
+    `/data/.opencode-password`) are left alone; delete them by hand if you do not need them.
+
+### Changed
+
+- **Image is 2.3 GB smaller** (unpacked 6.41 GB → 4.10 GB, compressed `docker save | gzip` 1.76 GB → 1.01 GB):
+  - the mcp2zigbee2mqtt layer no longer carries the npm cache, node-gyp's Node headers and better-sqlite3's vendored
+    SQLite sources (210 MB → 43 MB; g++ itself was already purged),
+  - the Ovis layer is trimmed by reachability (`coding-assistants/ovis-prune.py`: tests, fixtures, dev scripts, `src/`
+    and `node_modules` that no entry point of the server reaches; 373 MB → 81 MB), scenario `ovis` stays green,
+  - the npm layer holds only `fx` and `mcp-server-mysql` and no npm cache (673 MB → 161 MB),
+  - OpenCode binary layer (514 MB) gone.
+- `internal/refresh-pins-ci.sh` runs the remaining pin scripts only (tools, Codex).
+
 ## [1.3.3-7] - 2026-12-04
 
 ### Added
