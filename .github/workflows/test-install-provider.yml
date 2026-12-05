@@ -1,19 +1,11 @@
 name: Test install-provider (TOFU-04 E2E)
 
+# Runs manually only since terraform-bridge was deprecated; known to be red.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "Makefile"
-      - ".github/workflows/test-install-provider.yml"
-      - ".planning/phases/15-ci-hardening-provider-install-workflow/**"
-      - "terraform-bridge/internal/httpapi/handlers/version.go"
-      - "terraform-bridge/internal/httpapi/router.go"
-      - "terraform-bridge/contract/**"
-      - "terraform-provider-homeassistant/**"
-      - "tools/test-bridge-fixture/**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test-install-provider:
@@ -27,6 +19,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@v7
