@@ -16,7 +16,7 @@
   },
   "customManagers": [
     {
-      "autoReplaceStringTemplate": "version: \"{{newValue}}-0\"",
+      "autoReplaceStringTemplate": "version: \"{{newValue}}.0\"",
       "customType": "regex",
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "akentner/phone-logger",
@@ -25,7 +25,7 @@
         "^phone-logger/config\\.yaml$"
       ],
       "matchStrings": [
-        "version:\\s+\"(?<currentValue>[^-\"]+)-\\d+\""
+        "version:\\s+\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\\.\\d+\""
       ],
       "versioningTemplate": "semver"
     },

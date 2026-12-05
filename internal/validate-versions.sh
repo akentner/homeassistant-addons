@@ -3,7 +3,7 @@
 # Checks all add-on directories (any directory containing config.yaml + build.yaml)
 #
 # Supported formats:
-#   Stable:     config X.Y.Z-N  | build X.Y.Z          | README contains vX.Y.Z
+#   Stable:     config X.Y.Z.N  | build X.Y.Z          | README contains vX.Y.Z
 #   Pre-release: config X.Y.Z-{alpha|beta|rc}N | build X.Y.Z-{alpha|beta|rc}N | README contains vX.Y.Z-{alpha|beta|rc}N
 
 set -e
@@ -40,8 +40,11 @@ validate_addon() {
     echo "   build.yaml:  $BUILD_VERSION"
 
     # Detect format and validate
-    if [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)$ ]]; then
-        # Stable: X.Y.Z-N
+    # TRANSITION-LEGACY: the old dash counter X.Y.Z-N is accepted as a stable shape only until the
+    # conversion commit; it is removed there.
+    if [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)$ ]] \
+        || [[ "$CONFIG_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)$ ]]; then
+        # Stable: X.Y.Z.N
         local CONFIG_BASE="${BASH_REMATCH[1]}"
 
         if [[ ! "$BUILD_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -73,7 +76,7 @@ validate_addon() {
 
     elif [[ -n "$CONFIG_VERSION" ]]; then
         ERRORS+=("[$ADDON_DIR] config.yaml version '$CONFIG_VERSION' has invalid format")
-        ERRORS+=("[$ADDON_DIR]   Stable:      X.Y.Z-N         (e.g. 1.3.1-0)")
+        ERRORS+=("[$ADDON_DIR]   Stable:      X.Y.Z.N         (e.g. 1.3.1.0)")
         ERRORS+=("[$ADDON_DIR]   Pre-release: X.Y.Z-{alpha|beta|rc}N  (e.g. 1.0.0-alpha1)")
     fi
 

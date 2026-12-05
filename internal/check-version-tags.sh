@@ -126,7 +126,7 @@ while IFS= read -r addon_dir; do
     # BRIDGE_VERSION: / CHROMIUM_VERSION: etc., producing a multi-line
     # BUILD_VERSION that breaks the tag lookup below.
     build_version=$(grep -E '^[[:space:]]*VERSION:' "$addon_dir/build.yaml" | sed 's/^[[:space:]]*VERSION: *"\([^"]*\)".*/\1/' | head -1)
-    # config.yaml carries the subpatch suffix (X.Y.Z-N). Grep tolerant of
+    # config.yaml carries the counter as a dotted fourth part (X.Y.Z.N). Grep tolerant of
     # quoted/unquoted values; head -1 protects against multi-line matches.
     config_version=$(grep -E '^[[:space:]]*version:' "$addon_dir/config.yaml" | sed -E 's/^[[:space:]]*version:[[:space:]]*"?([^"]+)"?.*/\1/' | head -1)
     [[ -z "$build_version" && -z "$config_version" ]] && continue
@@ -156,7 +156,7 @@ while IFS= read -r addon_dir; do
         fi
     fi
 
-    # Tag format changed to include the subpatch suffix so it matches the OCI
+    # Tag format changed to include the counter (X.Y.Z.N) so it matches the OCI
     # image tag (CONFIG_VERSION) the build workflow publishes. Older releases
     # only tagged <addon>/v<build_version> (no suffix) — accept both formats
     # so a transition doesn't break pushes for legacy addons.
@@ -168,7 +168,7 @@ while IFS= read -r addon_dir; do
         continue
     fi
     if [[ "$primary_tag" != "$legacy_tag" ]] && tag_exists "$legacy_tag"; then
-        echo "✓ $addon_dir: tag $legacy_tag exists (legacy format, no subpatch)"
+        echo "✓ $addon_dir: tag $legacy_tag exists (legacy format, no counter)"
         continue
     fi
 

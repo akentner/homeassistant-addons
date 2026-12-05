@@ -16,13 +16,13 @@ def is_prerelease(version: str) -> bool:
 
 
 def has_subpatch(version: str) -> bool:
-    """Return True if version already carries an explicit numeric subpatch (X.Y.Z-N)."""
-    return bool(re.search(r'-[0-9]+$', version))
+    """Return True if version carries an explicit numeric counter (the four-part X.Y.Z.N)."""
+    return re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+', version) is not None
 
 
 def base_version(version: str) -> str:
-    """Strip numeric subpatch suffix; leave pre-release suffix intact."""
-    return re.sub(r'-[0-9]+$', '', version)
+    """Strip the numeric counter (.N); leave a pre-release suffix intact."""
+    return re.sub(r'^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+$', r'\1', version)
 
 
 def update_config_yaml(addon_dir: Path, new_version: str, dry_run: bool = False) -> Tuple[bool, str, str]:
@@ -40,8 +40,12 @@ def update_config_yaml(addon_dir: Path, new_version: str, dry_run: bool = False)
         with open(config_file, 'r') as f:
             content = f.read()
 
-        # Pattern: version: "X.Y.Z-N" (stable) or "X.Y.Z-{alpha|beta|rc}N" (pre-release)
-        pattern = r'^(\s*version:\s*["\'])([0-9]+\.[0-9]+\.[0-9]+-(?:(?:alpha|beta|rc)[0-9]+|[0-9]+))(["\'].*?)$'
+        # Pattern: version: "X.Y.Z.N" (stable) or "X.Y.Z-{alpha|beta|rc}N" (pre-release).
+        # The last alternative is the old dash counter X.Y.Z-N. TRANSITION-LEGACY: it is read-side only
+        # (so the tool can find an old file and rewrite it), never written, never accepted as input, and
+        # is removed by the conversion commit.
+        pattern = (r'^(\s*version:\s*["\'])([0-9]+\.[0-9]+\.[0-9]+'
+                   r'(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+|-[0-9]+))(["\'].*?)$')
         match = re.search(pattern, content, flags=re.MULTILINE)
 
         if not match:
@@ -49,8 +53,8 @@ def update_config_yaml(addon_dir: Path, new_version: str, dry_run: bool = False)
             return False, "", ""
 
         old_version = match.group(2)
-        # Pre-release and explicit subpatch (X.Y.Z-N) are written as-is; plain X.Y.Z gets -0
-        new_version_full = new_version if (is_prerelease(new_version) or has_subpatch(new_version)) else f"{new_version}-0"
+        # Pre-release and explicit counter (X.Y.Z.N) are written as-is; plain X.Y.Z gets .0
+        new_version_full = new_version if (is_prerelease(new_version) or has_subpatch(new_version)) else f"{new_version}.0"
 
         new_content = re.sub(
             pattern,
@@ -177,9 +181,12 @@ def update_readme_md(addon_dir: Path, new_version: str, dry_run: bool = False) -
 
 
 def validate_version_format(version: str) -> bool:
-    """Validate version: X.Y.Z, X.Y.Z-N (stable) or X.Y.Z-{alpha|beta|rc}N (pre-release)"""
-    pattern = r'^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:(?:alpha|beta|rc)[0-9]+|[0-9]+))?$'
-    return re.match(pattern, version) is not None
+    """Validate version: X.Y.Z, X.Y.Z.N (stable) or X.Y.Z-{alpha|beta|rc}N (pre-release).
+
+    fullmatch (not match with `$`) so a trailing newline can never reach the written file.
+    """
+    pattern = r'[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+)?'
+    return re.fullmatch(pattern, version) is not None
 
 
 def check_github_release(version: str, addon_name: str) -> bool:
@@ -220,7 +227,7 @@ def files_have_uncommitted_changes(paths: list) -> bool:
 def create_and_push_tag(version: str, addon_name: str, push: bool = True, dry_run: bool = False) -> bool:
     """Create an annotated git tag for the new version and push it to origin.
 
-    Tag format is '<addon>/v<version>' (e.g. 'authentik/v2026.8.0'). The tag names the
+    Tag format is '<addon>/v<version>' (e.g. 'authentik/v2026.8.0.1'). The tag names the
     release; it is not what builds the image. One workflow, build.yml, builds every
     add-on, and its triggers must not be conflated with this tag:
 
@@ -265,7 +272,7 @@ def create_and_push_tag(version: str, addon_name: str, push: bool = True, dry_ru
         print(f"⚠️  Tag {tag} already exists {source} — skipping create (won't force-push)")
         # If the tag exists locally but not on origin, push it; if it's only on
         # origin there's nothing to do. Force-push is intentionally avoided —
-        # it would re-associate an existing SemVer tag with a subpatch commit,
+        # it would re-associate an existing tag with a different commit,
         # which is wrong (the build workflow fires on tag push and would publish
         # the wrong image).
         if push and existing_local.returncode == 0 and not remote_exists:
@@ -312,14 +319,15 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s fritz-callmonitor2mqtt 1.7.2
+  %(prog)s fritz-callmonitor2mqtt 1.7.2        # config: 1.7.2.0 (counter reset)
+  %(prog)s fritz-callmonitor2mqtt 1.7.2.1      # config: 1.7.2.1 (add-on-only fix, counter as given)
   %(prog)s fritz-callmonitor2mqtt 1.7.2 --check-release
   %(prog)s fritz-callmonitor2mqtt 1.7.2 --dry-run
   %(prog)s fritz-callmonitor2mqtt 1.7.2 --no-tag   # update files only, no tag
         """
     )
     parser.add_argument('addon_name', help='Name of the add-on directory (e.g., fritz-callmonitor2mqtt)')
-    parser.add_argument('new_version', help='New version number (e.g., 1.7.2)')
+    parser.add_argument('new_version', help='New version number (e.g., 1.7.2 or 1.7.2.1)')
     parser.add_argument('--check-release', action='store_true', help='Check if GitHub release exists')
     parser.add_argument('--dry-run', action='store_true', help='Show what would be changed without making changes')
     parser.add_argument('--no-tag', dest='no_tag', action='store_true',
@@ -332,11 +340,13 @@ Examples:
     # Validate version format
     if not validate_version_format(args.new_version):
         print(f"❌ Invalid version format: {args.new_version}")
-        print("   Stable:      X.Y.Z            (e.g., 1.7.2)    → config: 1.7.2-0")
-        print("                X.Y.Z-N          (e.g., 1.7.2-1)  → config: 1.7.2-1")
+        print("   Stable:      X.Y.Z            (e.g., 1.7.2)    → config: 1.7.2.0")
+        print("                X.Y.Z.N          (e.g., 1.7.2.1)  → config: 1.7.2.1")
         print("   Pre-release: X.Y.Z-alphaN     (e.g., 1.0.0-alpha9)")
         print("                X.Y.Z-betaN      (e.g., 2.0.0-beta1)")
         print("                X.Y.Z-rcN        (e.g., 1.5.0-rc2)")
+        if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-[0-9]+', args.new_version):
+            print("   Note: the counter is now a dotted fourth part (X.Y.Z.N), not a dash suffix.")
         return 1
 
     # Find add-on directory
@@ -407,11 +417,16 @@ Examples:
             ok, old_pv, new_pv = update_build_yaml(
                 provider_dir, args.new_version, dry_run=args.dry_run
             )
+            # "No changes needed" returns ok=False with old == new (non-empty): the
+            # Provider already matches, which is success. Only empty strings are a failure.
+            already_matching = bool(old_pv) and old_pv == new_pv
             if ok:
                 print(
                     f"   • Co-located Provider bumped: "
                     f"terraform-provider-homeassistant/build.yaml {old_pv} → {new_pv}"
                 )
+            elif already_matching:
+                print(f"   • Co-located Provider already at {new_pv}")
             else:
                 print(
                     f"⚠️  Failed to bump Provider build.yaml — Bridge and Provider are out of sync. "

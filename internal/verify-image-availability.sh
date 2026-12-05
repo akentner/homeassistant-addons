@@ -59,8 +59,8 @@
 # time). A re-derived slug would silently AGREE with a typo'd `image:` key and
 # so mask exactly the bug that breaks the pull. The tag likewise comes from the
 # `version:` VALUE — the same string _build-template.yml:78 reads as
-# CONFIG_VERSION and pushes as the OCI tag at _build-template.yml:168, subpatch
-# suffix included, and the same string the Supervisor asks ghcr for.
+# CONFIG_VERSION and pushes as the OCI tag at _build-template.yml:168, counter
+# (the dotted fourth part) included, and the same string the Supervisor asks ghcr for.
 #
 # THE TWO ANTI-SILENT-PASS SAFEGUARDS
 # -----------------------------------
@@ -101,14 +101,14 @@
 # Expected output as of 2026-09-09 — exactly 8 lines, one per declared
 # image/arch pair (versions move, the SHAPE does not):
 #
-#   · coding-assistants ghcr.io/akentner/homeassistant-addons/amd64-coding_assistants:1.0.0-2
-#   · coding-assistants ghcr.io/akentner/homeassistant-addons/aarch64-coding_assistants:1.0.0-2
-#   · gatus ghcr.io/akentner/homeassistant-addons/amd64-gatus:5.36.0-11
-#   · markdown-renderer ghcr.io/akentner/homeassistant-addons/amd64-markdown_renderer:1.1.0-23
-#   · meridian ghcr.io/akentner/homeassistant-addons/amd64-meridian:1.68.0-0
-#   · network-tools ghcr.io/akentner/homeassistant-addons/amd64-network_tools:0.5.0-1
-#   · phone-logger ghcr.io/akentner/homeassistant-addons/amd64-phone_logger:1.0.6-0
-#   · terraform-bridge ghcr.io/akentner/homeassistant-addons/amd64-terraform_bridge:0.3.0-0
+#   · coding-assistants ghcr.io/akentner/homeassistant-addons/amd64-coding_assistants:1.0.0.3
+#   · coding-assistants ghcr.io/akentner/homeassistant-addons/aarch64-coding_assistants:1.0.0.3
+#   · gatus ghcr.io/akentner/homeassistant-addons/amd64-gatus:5.36.0.12
+#   · markdown-renderer ghcr.io/akentner/homeassistant-addons/amd64-markdown_renderer:1.1.0.24
+#   · meridian ghcr.io/akentner/homeassistant-addons/amd64-meridian:1.68.0.1
+#   · network-tools ghcr.io/akentner/homeassistant-addons/amd64-network_tools:0.5.0.2
+#   · phone-logger ghcr.io/akentner/homeassistant-addons/amd64-phone_logger:1.0.6.1
+#   · terraform-bridge ghcr.io/akentner/homeassistant-addons/amd64-terraform_bridge:0.3.0.1
 #
 # What each line of that fixture pins down:
 #   - `gatus` and `meridian` yield ONLY amd64. Both carry four commented-out

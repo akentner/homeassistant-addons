@@ -53,7 +53,7 @@ git config commit.gpgsign false
 mkdir fakeaddon
 cat > fakeaddon/config.yaml <<'EOF'
 name: "Fake Addon"
-version: "1.0.0-0"
+version: "1.0.0.0"
 slug: fakeaddon
 EOF
 cat > fakeaddon/build.yaml <<'EOF'
@@ -70,14 +70,14 @@ cat > fakeaddon/README.md <<'EOF'
 EOF
 
 git add -A
-git commit -q -m "initial state: fakeaddon at 1.0.0-0"
+git commit -q -m "initial state: fakeaddon at 1.0.0.0"
 INITIAL_SHA="$(git rev-parse HEAD)"
 yellow "Initial commit: ${INITIAL_SHA}"
 
 echo ""
 yellow "Step 1: run update-version.py WITHOUT committing the result..."
 set +e
-STEP1_OUTPUT="$(python3 "${UPDATE_VERSION_PY}" fakeaddon 1.0.0-1 --no-push 2>&1)"
+STEP1_OUTPUT="$(python3 "${UPDATE_VERSION_PY}" fakeaddon 1.0.0.1 --no-push 2>&1)"
 STEP1_EXIT=$?
 set -e
 echo "${STEP1_OUTPUT}"
@@ -94,8 +94,8 @@ else
     FAIL=1
 fi
 
-if git rev-parse --verify "refs/tags/fakeaddon/v1.0.0-1" >/dev/null 2>&1; then
-    red "FAIL: tag fakeaddon/v1.0.0-1 exists after the uncommitted run -- this is the exact bug"
+if git rev-parse --verify "refs/tags/fakeaddon/v1.0.0.1" >/dev/null 2>&1; then
+    red "FAIL: tag fakeaddon/v1.0.0.1 exists after the uncommitted run -- this is the exact bug"
     FAIL=1
 else
     green "PASS: no tag was created while the bump was uncommitted"
@@ -110,12 +110,12 @@ fi
 echo ""
 yellow "Step 2: commit the version-bump files, then re-run (idempotent)..."
 git add fakeaddon
-git commit -q -m "chore: update fakeaddon to v1.0.0-1"
+git commit -q -m "chore: update fakeaddon to v1.0.0.1"
 BUMP_SHA="$(git rev-parse HEAD)"
 yellow "Bump commit: ${BUMP_SHA}"
 
 set +e
-STEP2_OUTPUT="$(python3 "${UPDATE_VERSION_PY}" fakeaddon 1.0.0-1 --no-push 2>&1)"
+STEP2_OUTPUT="$(python3 "${UPDATE_VERSION_PY}" fakeaddon 1.0.0.1 --no-push 2>&1)"
 STEP2_EXIT=$?
 set -e
 echo "${STEP2_OUTPUT}"
@@ -125,14 +125,14 @@ if [[ "${STEP2_EXIT}" -ne 0 ]]; then
     FAIL=1
 fi
 
-if git rev-parse --verify "refs/tags/fakeaddon/v1.0.0-1" >/dev/null 2>&1; then
-    green "PASS: tag fakeaddon/v1.0.0-1 now exists"
+if git rev-parse --verify "refs/tags/fakeaddon/v1.0.0.1" >/dev/null 2>&1; then
+    green "PASS: tag fakeaddon/v1.0.0.1 now exists"
 else
-    red "FAIL: tag fakeaddon/v1.0.0-1 was not created on the clean re-run"
+    red "FAIL: tag fakeaddon/v1.0.0.1 was not created on the clean re-run"
     FAIL=1
 fi
 
-TAG_SHA="$(git rev-parse "fakeaddon/v1.0.0-1^{commit}" 2>/dev/null || echo "MISSING")"
+TAG_SHA="$(git rev-parse "fakeaddon/v1.0.0.1^{commit}" 2>/dev/null || echo "MISSING")"
 if [[ "${TAG_SHA}" == "${BUMP_SHA}" ]]; then
     green "PASS: tag points at the bump commit (${BUMP_SHA}), not the stale initial commit"
 else
@@ -143,10 +143,10 @@ fi
 # The exact assertion that would have caught both real incidents: the tagged
 # commit's config.yaml must actually contain the target version.
 TAGGED_CONFIG_VERSION="$(git show "${TAG_SHA}:fakeaddon/config.yaml" 2>/dev/null | grep '^version:' | head -1 || true)"
-if echo "${TAGGED_CONFIG_VERSION}" | grep -q '1.0.0-1'; then
-    green "PASS: the tagged commit's config.yaml actually contains 1.0.0-1"
+if echo "${TAGGED_CONFIG_VERSION}" | grep -q '1\.0\.0\.1'; then
+    green "PASS: the tagged commit's config.yaml actually contains 1.0.0.1"
 else
-    red "FAIL: the tagged commit's config.yaml reads '${TAGGED_CONFIG_VERSION}', not 1.0.0-1"
+    red "FAIL: the tagged commit's config.yaml reads '${TAGGED_CONFIG_VERSION}', not 1.0.0.1"
     FAIL=1
 fi
 

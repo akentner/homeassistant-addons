@@ -75,7 +75,7 @@ jobs:
           HEAD_COMMIT_TIMESTAMP: ${{ github.event.head_commit.timestamp }}
         run: |
           VERSION=$(yq eval '.args.VERSION' "${{ inputs.addon-name }}/build.yaml")
-          # CONFIG_VERSION (full add-on version incl. subpatch, e.g. "0.5.0-0") drives
+          # CONFIG_VERSION (full add-on version incl. counter, e.g. "0.5.0.0") drives
           # the OCI image tag and HA build metadata so the published tag matches what
           # the add-on store advertises. VERSION above stays as the Dockerfile ARG.
           CONFIG_VERSION=$(yq eval '.version' "${{ inputs.addon-name }}/config.yaml")
