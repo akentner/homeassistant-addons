@@ -38,6 +38,12 @@ Dieses Add-on ermöglicht die flexible Konfiguration von Telefon-Logging und Ada
 - country_code (str, Pflichtfeld)
 - local_area_code (str, Pflichtfeld)
 
+### MQTT and webhook secrets
+
+`mqtt.password` and the `value` of every `output_webhooks[].headers` entry are password fields: masked in the UI and not
+returned in plain text by the Supervisor API. The webhook `url` is not masked, so do not put tokens in it; send them in
+a header instead.
+
 ### Weitere Felder
 
 - data_path (str, Standard: "/data")
