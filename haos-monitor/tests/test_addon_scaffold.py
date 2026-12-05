@@ -117,7 +117,7 @@ def test_versions_are_in_sync() -> None:
     readme = (ADDON_DIR / "README.md").read_text(encoding="utf-8")
     badge = re.search(r"version-v(\d+\.\d+\.\d+)-", readme)
     assert badge is not None
-    assert config_version.rsplit("-", 1)[0] == build_version == badge.group(1)
+    assert config_version.rsplit(".", 1)[0] == build_version == badge.group(1)
 
 
 def test_no_private_key_marker_in_any_file_of_the_add_on() -> None:

@@ -77,7 +77,7 @@ def test_versions_are_in_sync() -> None:
     readme = (ADDON_DIR / "README.md").read_text(encoding="utf-8")
     badge = re.search(r"version-v(\d+\.\d+\.\d+)-", readme)
     assert badge is not None
-    assert config_version.rsplit("-", 1)[0] == build_version == badge.group(1) == EXPECTED_VERSION
+    assert config_version.rsplit(".", 1)[0] == build_version == badge.group(1) == EXPECTED_VERSION
 
 
 def test_dockerignore_excludes_tests() -> None:
