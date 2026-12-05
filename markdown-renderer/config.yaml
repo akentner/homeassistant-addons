@@ -1,6 +1,7 @@
 name: "Markdown Renderer"
 description: "Renders Markdown directories as Docsify SPAs via Home Assistant Ingress with Mermaid diagram support."
-version: "1.1.0-23"
+version: "1.1.0-24"
+homeassistant: "2026.7.1"
 slug: "markdown-renderer"
 init: false
 arch:
@@ -16,7 +17,9 @@ panel_icon: "mdi:text-box-multiple"
 panel_title: "Markdown"
 map:
   - share:rw
-  - config:rw
+  - type: homeassistant_config
+    read_only: false
+    path: /config
   - media:rw
 options:
   directories:
