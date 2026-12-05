@@ -209,8 +209,9 @@ else
 fi
 
 # --- Stub Supervisor -------------------------------------------------------------------------------------------------
-# bashio::config -> GET /addons/self/options/config, bashio::addon.version -> GET /addons/self/info. The options
-# file (argv[2]) is re-read on every request so a scenario can change options between restarts.
+# bashio::config -> GET /addons/self/options/config, bashio::app.version (or addon.version) -> GET
+# /addons/self/info. The options file (argv[2]) is re-read on every request so a scenario can change options between
+# restarts.
 cat >"${STUB_PY}" <<'PYEOF'
 import json
 import re
