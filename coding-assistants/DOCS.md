@@ -37,9 +37,16 @@ Color theme for the web terminal. Options:
 - `tomorrow-night`
 - `zenburn`
 
+### `ha_url` and `ha_token`
+
+`ha_url` (default `http://homeassistant:8123`) and `ha_token` (a Home Assistant long-lived access token) are exported as
+`HA_URL` and `HA_TOKEN` for `ha-api` and `ha-ws`. `ha_token` is a password field: masked in the UI and not returned in
+plain text by the Supervisor API.
+
 ### `env_vars`
 
 Environment variables injected into every session (SSH and web terminal). Use this for API keys and tool configuration.
+`value` is a password field: masked in the UI and not returned in plain text by the Supervisor API.
 
 ```yaml
 env_vars:
@@ -171,8 +178,8 @@ Manual MCP server registrations. Each entry is merged on startup into the config
 (user scope, `.mcpServers` in `/data/.claude.json`) and Codex (`/data/.codex/config.toml`). Use this for MCP servers
 that do not have a dedicated config block above.
 
-For Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`, `args` and
-`env`. Codex receives an `http` entry as `url`, any other entry as `command`, `args` and `env`.
+For Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`. Codex receives
+an `http` entry as `url`, any other entry as `command`.
 
 **Existing entries win.** The add-on only adds missing servers; an entry that already exists in `/data/.claude.json`
 (from an earlier start or edited by you) is never overwritten. Your edits therefore survive restarts, but a changed
@@ -194,14 +201,6 @@ mcp_servers:
   - name: remote-server
     type: http
     url: http://192.168.1.10:9000/token
-  - name: server-with-env
-    type: stdio
-    command: node
-    args:
-      - /opt/my-mcp/index.js
-    env:
-      - name: API_KEY
-        value: secret
 ```
 
 | Field     | Required   | Description                                            |
@@ -209,8 +208,7 @@ mcp_servers:
 | `name`    | yes        | Unique server name (used as key in config files)       |
 | `type`    | yes        | `stdio` for local process, `http` for remote endpoint  |
 | `command` | stdio only | Executable to run                                      |
-| `url`     | http only  | Full URL including auth token if required              |
-| `env`     | no         | List of `{name, value}` env vars passed to the process |
+| `url`     | http only  | Full URL including auth token (password field, masked) |
 
 ## SSH Access
 
