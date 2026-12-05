@@ -7,8 +7,8 @@ current_phase_name: "coding-assistants: Claude Code + herdr (replaces tmux)"
 current_plan: 9
 status: Phase 22 gap-closure 22-04 executed (CR-01) — awaiting re-verification
 stopped_at: "Phase 26 executed (13/13 plans), verification human_needed: live spike partial, PR pending"
-last_updated: "2026-11-02T14:30:00.000Z"
-state_head: 525d73e4de5ffa0147dcc95b2689704af4ef9ab8
+last_updated: "2026-12-05T23:30:23.879Z"
+state_head: f7870fcf54976d3f6f519d83779168bc345086d8
 progress:
   total_phases: 13
   completed_phases: 12
@@ -435,6 +435,7 @@ Phase 21 wave 3 rollout and moved to `.planning/todos/completed/` (commits `d0a8
 | 261030-v65 | secrets-sync: test multi-line key round-trip (Bitwarden login notes + custom field -> secrets.yaml) | 2026-11-01 | 568a35a | [261030-v65-secrets-sync-test-multi-line-key-round-t](./quick/261030-v65-secrets-sync-test-multi-line-key-round-t/) |
 | 261031-srb | haos-monitor: show SSH key fingerprint per host in status page, status.json and MQTT attributes | 2026-11-01 | 98d5067 | [261031-srb-haos-monitor-show-ssh-key-fingerprint-pe](./quick/261031-srb-haos-monitor-show-ssh-key-fingerprint-pe/) |
 | 261108-hmq | coding-assistants: add OpenAI Codex CLI 0.167.0 (pinned release binary, CODEX_HOME, openai_api_key, AGENTS.md block, Renovate for CODEX_VERSION); branch feat/coding-assistants-codex, PR #105 | 2026-11-08 | 5419e65 | [quick/261108-hmq-add-openai-codex-cli-to-coding-assistant](./quick/261108-hmq-add-openai-codex-cli-to-coding-assistant/) |
+| 261205-xbq | Migrate add-on version scheme repo-wide from X.Y.Z-N to X.Y.Z.NN (all 17 configs, validators, ntfy full version) | 2026-12-06 | f7870fc | [261205-xbq-migrate-add-on-version-scheme-repo-wide-](./quick/261205-xbq-migrate-add-on-version-scheme-repo-wide-/) |
 
 ## Session Continuity
 
