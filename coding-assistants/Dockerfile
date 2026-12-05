@@ -364,6 +364,10 @@ RUN mkdir -p /run/sshd
 COPY coding-assistants-attach /usr/local/bin/coding-assistants-attach
 RUN chmod +x /usr/local/bin/coding-assistants-attach
 
+# tool-update — runtime updates of Codex, hc-tui and hc (the pinned versions above are the seeds; see the script header)
+COPY tool-update /usr/local/bin/tool-update
+RUN chmod +x /usr/local/bin/tool-update
+
 ARG BUILD_ARCH
 ARG BUILD_DATE
 ARG BUILD_DESCRIPTION

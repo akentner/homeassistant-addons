@@ -7,6 +7,13 @@ bashio::log.level "${LOG_LEVEL}"
 # Persist /data directories (XDG config and data roots)
 mkdir -p /data/.config /data/.local/share
 
+# Runtime updates of Codex, hc-tui and hc (`tool-update`): a version persisted under /data is activated when it is strictly
+# newer than the one in the image, otherwise the image's version is (see tool-update). Runs first, before anything
+# starts or reports these tools (MOTD, hc core, Ovis). A failure keeps the image's versions.
+if ! tool-update --boot; then
+    bashio::log.warning "tool-update --boot reported a problem; the versions from the image stay active where it failed"
+fi
+
 # Git config persistence — copy on first run, then symlink
 if [[ -f /root/.gitconfig ]] && [[ ! -f /data/.gitconfig ]]; then
     cp /root/.gitconfig /data/.gitconfig
@@ -643,6 +650,8 @@ fi
 (
     while true; do
         sleep 5
+        # persist an hc / hc-tui that was updated by hand (`hc update`, `hc-tui --upgrade`): one stat per tool
+        tool-update --adopt || true
         # --ensure waits up to 8 s for a core that is down, so a dead core is restarted after ~13 s at most
         if ! coding-assistants-attach --ensure > /dev/null 2>&1; then
             bashio::log.warning "hc core is not answering, restarting it"

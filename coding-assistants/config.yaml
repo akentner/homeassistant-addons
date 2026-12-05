@@ -30,6 +30,7 @@ backup_exclude:
   - ".npm/*"
   - ".cache/*"
   - ".local/share/claude/*"
+  - ".local/share/coding-assistants-tools/*"
   - ".local/state/herdr-core/*/*.log"
   - ".local/state/herdr-core/*/*.lock"
   - ".local/state/herdr-core/*/screens/*"
