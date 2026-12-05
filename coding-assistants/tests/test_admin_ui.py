@@ -60,7 +60,7 @@ class NginxTests(unittest.TestCase):
         for name in ("index.html", "info.html", "icon.png"):
             (cls.root / name).symlink_to(ADDON / name)
         (cls.root / "static").symlink_to(ADDON / "app/web/static")
-        cls.versions = {"addon": "1.3.1-0", "codex": "0.167.0"}
+        cls.versions = {"addon": "1.3.1.1", "codex": "0.167.0"}
         (cls.root / "versions.json").write_text(json.dumps(cls.versions))
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))

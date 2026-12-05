@@ -21,7 +21,7 @@ class BuildMetadataTests(unittest.TestCase):
                 'args:\n  VERSION: "1.2.3"\n  YQ_VERSION: "4.54.3"\n'
                 '  CODEX_VERSION: "0.167.0"\n  HC_VERSION: "0.1.23"\n'
             )
-            (addon / "config.yaml").write_text('version: "1.2.3-4"\n')
+            (addon / "config.yaml").write_text('version: "1.2.3.4"\n')
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             subprocess.run(["git", "-C", str(root), "remote", "add", "origin", "https://github.com/example/repo"], check=True)
             subprocess.run(
@@ -33,8 +33,8 @@ class BuildMetadataTests(unittest.TestCase):
                 cwd=root, capture_output=True, text=True, check=True,
             )
             self.assertIn('--build-arg VERSION="1.2.3"', result.stdout)
-            self.assertIn('--build-arg BUILD_VERSION="1.2.3-4"', result.stdout)
+            self.assertIn('--build-arg BUILD_VERSION="1.2.3.4"', result.stdout)
             self.assertIn('--build-arg BUILD_FROM="example/base:stable"', result.stdout)
-            self.assertIn('-t "local/fixture:1.2.3-4"', result.stdout)
+            self.assertIn('-t "local/fixture:1.2.3.4"', result.stdout)
             self.assertNotIn("4.54.3", result.stdout)
             self.assertNotIn("wrong-image", result.stdout)
