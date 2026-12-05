@@ -43,6 +43,9 @@ are gone. If Home Assistant refuses the saved options after the update, remove `
   - the npm layer holds only `fx` and `mcp-server-mysql` and no npm cache (673 MB → 161 MB),
   - OpenCode binary layer (514 MB) gone.
 - `internal/refresh-pins-ci.sh` runs the remaining pin scripts only (tools, Codex).
+- The uv wheel cache (`/root/.cache/uv`, ~330 MB in two layers) is no longer written during the build: `uv pip install`
+  and `uv tool install graphifyy` run with `UV_NO_CACHE=1` (set per `RUN`, not as `ENV`), so `uv` at runtime still
+  caches normally (unpacked 4.10 GB → 3.67 GB, compressed 1.01 GB → 0.93 GB).
 
 ## [1.3.3-7] - 2026-12-04
 

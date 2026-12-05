@@ -53,8 +53,8 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
     && ln -sf /root/.local/bin/uv /usr/local/bin/uv \
     && ln -sf /root/.local/bin/uvx /usr/local/bin/uvx
 
-# Python packages via uv
-RUN uv pip install --system --break-system-packages \
+# Python packages via uv. UV_NO_CACHE (this RUN only, not ENV) keeps the wheel cache (~300 MB) out of the layer.
+RUN UV_NO_CACHE=1 uv pip install --system --break-system-packages \
     httpie websockets pyyaml python-dotenv paho-mqtt \
     mycli pymysql cryptography
 
@@ -285,8 +285,8 @@ RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
     && rm -f /tmp/ovis-prune.py \
     && test -f server/index.ts
 
-# graphify — knowledge graph skill for AI coding assistants
-RUN uv tool install graphifyy
+# graphify — knowledge graph skill for AI coding assistants (no uv cache in the layer)
+RUN UV_NO_CACHE=1 uv tool install graphifyy
 
 # Claude Code — native installer (no Node dependency). The installer places the versioned binary in
 # /root/.local/share/claude/versions/<ver> and a launcher symlink in /root/.local/bin/claude; both are moved out
