@@ -7,6 +7,20 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-17] - 2026-12-05
+
+### Security
+
+- **Secret options are now `password` fields.** With the type `str`, the Supervisor API returned these values in plain
+  text. Changed: `ha_token`, the `value` of every `env_vars` entry (API keys, passwords) and the `url` of every
+  `mcp_servers` entry (private path tokens).
+
+### Changed
+
+- **Breaking:** the options UI masks `env_vars[].value` and `mcp_servers[].url`, including URLs that carry no secret.
+  Stored values stay unchanged and `run.sh` reads them as before; check the values in YAML mode if the masked field is
+  hard to verify. No migration needed.
+
 ## [1.3.3-16] - 2026-12-05
 
 ### Fixed
