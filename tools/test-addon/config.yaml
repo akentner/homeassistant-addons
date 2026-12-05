@@ -1,5 +1,5 @@
 name: "Test Add-on"
-version: "0.1.0-0"
+version: "0.1.0.1"
 slug: "local_test-addon"
 description: >-
   Live test target for the Phase 14 verify suite. The Provider can install,

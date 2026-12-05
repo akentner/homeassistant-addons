@@ -11,6 +11,14 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 - _Nothing yet._
 
+## [0.5.0.4] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`0.5.0-3` → `0.5.0.4`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
+
 ## [0.5.0-3] - 2026-09-27
 
 ### Fixed
@@ -30,6 +38,7 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 - Re-publish MQTT birth message per scan, so HA re-sees sensor state after the container restarts without waiting for
   the next status change.
 
-[Unreleased]: https://github.com/akentner/homeassistant-addons/compare/network-tools/v0.5.0-3...HEAD
+[Unreleased]: https://github.com/akentner/homeassistant-addons/compare/network-tools/v0.5.0.4...HEAD
+[0.5.0.4]: https://github.com/akentner/homeassistant-addons/compare/network-tools/v0.5.0-3...network-tools/v0.5.0.4
 [0.5.0-3]: https://github.com/akentner/homeassistant-addons/compare/network-tools/v0.4.0...network-tools/v0.5.0-3
 [0.4.0]: https://github.com/akentner/homeassistant-addons/tree/network-tools/v0.4.0

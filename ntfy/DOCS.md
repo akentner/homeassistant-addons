@@ -71,7 +71,8 @@ old add-on.
 
 The GUI is available in German and English. The language switch sits in the top bar and the choice is stored in the
 browser. Without a stored choice the browser language decides: German for `de*`, English otherwise. The light and dark
-theme follows the system setting, with light as the default.
+theme follows the system setting, with light as the default. The top bar shows the full add-on version with a `v`
+prefix, for example `v2.38.3.1`.
 
 Since version 2.37.0-2 the GUI uses the shared `admin-ui` design of this repository. The look changed slightly: contrast
 of text, badges and buttons is higher and some colours differ. Behaviour, API and data are unchanged. Errors appear as a

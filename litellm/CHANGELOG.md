@@ -1,3 +1,9 @@
+## 1.112.2.2
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`1.112.2-1` → `1.112.2.2`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
+
 ## 1.112.2-1
 
 - **Security:** `env.litellm[].value` and `env.valkey[].value` are now `password` fields and are no longer returned in

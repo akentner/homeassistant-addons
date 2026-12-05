@@ -20,7 +20,7 @@ const navigate = async (hash) => {
   await settle();
 };
 
-const { App, VIEWS, semver, migrateLegacyHash } = await import(new URL("app.mjs", STATIC));
+const { App, VIEWS, addonVersion, migrateLegacyHash } = await import(new URL("app.mjs", STATIC));
 
 const HEALTH = fixtures["GET api/health"];
 const fakeLoad = async (id) => ({ default: ({ params }) => html`<p class="fake-view">view ${id} ${JSON.stringify(params)}</p>` });
@@ -79,7 +79,7 @@ test("query params of the hash reach the view", async () => {
 test("health badge: ok, degraded with alert, failed and loading", async () => {
   let root = await mountApp();
   assert.equal(findByText(root, "span", "OK").length, 1);
-  assert.equal(findAll(root, (n) => (n.className || "") === "topbar-version")[0].textContent, "2.36.0");
+  assert.equal(findAll(root, (n) => (n.className || "") === "topbar-version")[0].textContent, "v2.36.0.1");
 
   await withHealth({ ...HEALTH, status: "degraded", db: { ...HEALTH.db, error: "locked <b>x</b>" } }, async () => {
     root = await mountApp();
@@ -114,7 +114,7 @@ test("a language switch re-renders tab titles in German without a reload", async
   await settle();
   assert.equal(findByText(root, "a", "Benutzer").length, 1);
   assert.equal(findByText(root, "a", "Users").length, 0);
-  assert.equal(findAll(root, (n) => (n.className || "") === "topbar-version")[0].textContent, "2.36.0");
+  assert.equal(findAll(root, (n) => (n.className || "") === "topbar-version")[0].textContent, "v2.36.0.1");
   assert.equal(globalThis.document.documentElement.lang, "de");
   setLang("en");
   await settle();
@@ -203,11 +203,12 @@ test("the info button points at the HA info page of the add-on and is hidden wit
   });
 });
 
-test("semver drops the subpatch and anything that is not a version", () => {
-  assert.equal(semver("2.37.2-6"), "2.37.2");
-  assert.equal(semver("2.37.2"), "2.37.2");
-  assert.equal(semver("unknown"), "");
-  assert.equal(semver(undefined), "");
+test("addonVersion shows the full add-on version with a v prefix and nothing for a non-version", () => {
+  assert.equal(addonVersion("2.38.3.1"), "v2.38.3.1");
+  assert.equal(addonVersion("2.37.2-rc1"), "v2.37.2-rc1");
+  for (const bad of ["2.37.2-6", "2.37.2", "2.37.2.6.1", "v2.37.2.6", "unknown", undefined, null, 2372]) {
+    assert.equal(addonVersion(bad), "", String(bad));
+  }
 });
 
 test("the merged health and data pages still resolve: old hashes land on tools, query kept", async () => {

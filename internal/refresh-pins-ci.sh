@@ -31,13 +31,20 @@ version_changes() {
 
 config_version() { sed -nE 's/^version: "([^"]+)"$/\1/p'; }
 
+# Next add-on version: X.Y.Z.N -> X.Y.Z.(N+1). Anything else (old dash counter, pre-release) fails.
+# Uses no globals so it can be extracted and tested on its own.
+next_addon_version() {
+    local re='^([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)$'
+    [[ "$1" =~ $re ]] || return 1
+    printf '%s.%s\n' "${BASH_REMATCH[1]}" "$((10#${BASH_REMATCH[2]} + 1))"
+}
+
 changes="$(version_changes)"
 base_cfg="$(git show "${BASE_REF}:${ADDON}/config.yaml" | config_version)"
 cur_cfg="$(config_version <"${ADDON}/config.yaml")"
 
 if [[ -n "${changes}" && "${cur_cfg}" == "${base_cfg}" ]]; then
-    [[ "${base_cfg}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)$ ]] || { echo "unexpected add-on version '${base_cfg}'" >&2; exit 1; }
-    next="${BASH_REMATCH[1]}-$((BASH_REMATCH[2] + 1))"
+    next="$(next_addon_version "${base_cfg}")" || { echo "unexpected add-on version '${base_cfg}'" >&2; exit 1; }
     ./internal/update-version.py "${ADDON}" "${next}" --no-tag
 
     entries=""

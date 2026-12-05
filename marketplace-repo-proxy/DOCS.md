@@ -102,7 +102,7 @@ To use a URL, add it in Home Assistant under **Settings → Add-ons → Add-on s
 
 The management page runs inside Home Assistant through ingress. Open it from the sidebar panel **Repo Proxy** (shown to
 administrators only) or with **Open Web UI** on the add-on's page. The page is in English or German (switch in the top
-bar). The top bar shows the full add-on version including the subpatch (for example `0.1.0-2`); the value is written
+bar). The top bar shows the full add-on version including the subpatch (for example `0.1.0.4`); the value is written
 into the image at build time, and a local build without it shows no version. The page has three views.
 
 ### Repositories

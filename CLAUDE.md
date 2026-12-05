@@ -80,12 +80,15 @@ Every add-on maintains versions across exactly 3 files that must stay in sync. T
 
 | File                             | Format                    | Example   |
 | -------------------------------- | ------------------------- | --------- |
-| `config.yaml`                    | `X.Y.Z-N` (with subpatch) | `1.7.3-0` |
+| `config.yaml`                    | `X.Y.Z.N` (with subpatch) | `1.7.3.0` |
 | `build.yaml` (as `args.VERSION`) | `X.Y.Z` (no subpatch)     | `1.7.3`   |
 | `README.md` (shield badges)      | `vX.Y.Z` in badge URLs    | `v1.7.3`  |
 
-**Never edit versions manually.** Always use `make update-version` or `internal/update-version.py`. The subpatch suffix
-in config.yaml resets to `-0` when upstream version changes; increment it (e.g., `-1`, `-2`) for add-on-only fixes.
+**Never edit versions manually.** Always use `make update-version` or `internal/update-version.py`. The subpatch counter
+in config.yaml (the fourth part) resets to `.0` when upstream version changes; increment it (e.g., `.1`, `.2`) for
+add-on-only fixes. Home Assistant's AwesomeVersion cannot order the old dash counter, so the update entity stays off
+while the Supervisor reports an update; the dotted four-part form orders correctly. The tools reject the dash form;
+pre-release `X.Y.Z-{alpha|beta|rc}N` is unchanged.
 
 ## Add-on Structure
 
@@ -275,12 +278,13 @@ tracking.
 
 | File                                     | Format    | Example   |
 | ---------------------------------------- | --------- | --------- |
-| `{addon}/config.yaml`                    | `X.Y.Z-N` | `1.7.3-0` |
+| `{addon}/config.yaml`                    | `X.Y.Z.N` | `1.7.3.0` |
 | `{addon}/build.yaml` (as `args.VERSION`) | `X.Y.Z`   | `1.7.3`   |
 | `{addon}/README.md` (shield badges)      | `vX.Y.Z`  | `v1.7.3`  |
 
 - Never edit versions manually — use `make update-version ADDON=name VERSION=X.Y.Z`
-- Subpatch (`-N`) resets to `-0` on upstream version change; increment for add-on-only fixes
+- Subpatch (`.N`, the fourth part) resets to `.0` on upstream version change; increment for add-on-only fixes (pass the
+  full `X.Y.Z.N`)
 - Enforced by pre-commit hook `internal/validate-versions.sh` and by `make validate-versions`
 
 ## File Naming
@@ -356,11 +360,11 @@ tracking.
 
 ## 3-File Version Synchronization
 
-| File                  | Format                 | Role                                                        |
-| --------------------- | ---------------------- | ----------------------------------------------------------- |
-| `{addon}/config.yaml` | `X.Y.Z-N`              | HA manifest version (subpatch suffix for add-on-only fixes) |
-| `{addon}/build.yaml`  | `X.Y.Z`                | Docker build arg `VERSION` used in Dockerfile curl URL      |
-| `{addon}/README.md`   | `vX.Y.Z` in badge URLs | Shield badge and release link                               |
+| File                  | Format                 | Role                                                         |
+| --------------------- | ---------------------- | ------------------------------------------------------------ |
+| `{addon}/config.yaml` | `X.Y.Z.N`              | HA manifest version (subpatch counter for add-on-only fixes) |
+| `{addon}/build.yaml`  | `X.Y.Z`                | Docker build arg `VERSION` used in Dockerfile curl URL       |
+| `{addon}/README.md`   | `vX.Y.Z` in badge URLs | Shield badge and release link                                |
 
 ## CI / Quality Gates
 

@@ -8,7 +8,7 @@ API which is incomplete).
 
 When a newer tag is found for an add-on:
   - Updates build_from in build.yaml
-  - Increments the numeric subpatch in config.yaml (X.Y.Z-N -> X.Y.Z-(N+1))
+  - Increments the numeric counter in config.yaml (X.Y.Z.N -> X.Y.Z.(N+1))
   - Updates README.md badges/links via update_readme_md helper (if applicable)
 """
 import re
@@ -134,10 +134,10 @@ def update_build_from_tag(
 
 
 def current_config_version(config_yaml_path: Path) -> str | None:
-    """Return the full version string from config.yaml (e.g. '5.36.0-7')."""
+    """Return the full version string from config.yaml (e.g. '5.36.0.7')."""
     content = read_file(config_yaml_path)
     m = re.search(
-        r'^version:\s*["\']([0-9]+\.[0-9]+\.[0-9]+-(?:[0-9]+|(?:alpha|beta|rc)[0-9]+))["\']',
+        r'^version:\s*["\']([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+))["\']',
         content,
         flags=re.MULTILINE,
     )
@@ -146,13 +146,13 @@ def current_config_version(config_yaml_path: Path) -> str | None:
 
 def increment_subpatch(version: str) -> str | None:
     """
-    Increment numeric subpatch: '5.36.0-7' -> '5.36.0-8'.
+    Increment the numeric counter: '5.36.0.7' -> '5.36.0.8'.
     Pre-release versions (alpha/beta/rc) are left untouched — return None.
     """
-    m = re.match(r'^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)$', version)
+    m = re.fullmatch(r'([0-9]+\.[0-9]+\.[0-9]+)\.([0-9]+)', version)
     if not m:
         return None  # pre-release or unexpected format
-    return f"{m.group(1)}-{int(m.group(2)) + 1}"
+    return f"{m.group(1)}.{int(m.group(2)) + 1}"
 
 
 def update_config_subpatch(

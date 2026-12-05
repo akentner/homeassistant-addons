@@ -192,7 +192,7 @@ ok "gui is listed in the user bundle"
 [ "$(grep -cx 'ARG BUILD_VERSION' "${ADDON_DIR}/Dockerfile")" = "1" ] || fail "Dockerfile: not exactly one ARG BUILD_VERSION"
 ok "Dockerfile declares ARG BUILD_VERSION once"
 ADDON_VERSION="$(yget "${CONFIG}" version)"
-[[ "${ADDON_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || fail "config.yaml version '${ADDON_VERSION}' is not X.Y.Z-N"
+[[ "${ADDON_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+|-(alpha|beta|rc)[0-9]+)$ ]] || fail "config.yaml version '${ADDON_VERSION}' is not X.Y.Z.N or X.Y.Z-{alpha|beta|rc}N"
 ok "add-on version ${ADDON_VERSION} (config.yaml)"
 
 echo "==> (2) docker build"

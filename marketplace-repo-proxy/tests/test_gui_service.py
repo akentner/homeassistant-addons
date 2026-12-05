@@ -434,16 +434,37 @@ def test_registration_patched_reader_malformed_rotation(paths: Paths) -> None:
 # --- build version (D-30) -------------------------------------------------------------------------------------------
 
 
-def test_build_version_valid(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", ["0.1.0.4", "0.1.0-rc1"], ids=["counter", "pre_release"])
+def test_build_version_valid(tmp_path: Path, version: str) -> None:
     path = tmp_path / "BUILD_VERSION"
-    path.write_text("0.1.0-3\n", encoding="utf-8")
-    assert read_build_version(path) == "0.1.0-3"
+    path.write_text(version + "\n", encoding="utf-8")
+    assert read_build_version(path) == version
 
 
 @pytest.mark.parametrize(
     "content",
-    ["", "   \n", "0.1.0", "latest", "v0.1.0-3", "1" * 20 + ".0.0-1" + "1" * 20, b"\xff\xfe0.1.0-3"],
-    ids=["empty", "whitespace", "no_subpatch", "latest", "v_prefix", "too_long", "invalid_utf8"],
+    [
+        "",
+        "   \n",
+        "0.1.0",
+        "0.1.0-3",
+        "0.1.0.4.1",
+        "latest",
+        "v0.1.0.4",
+        "1" * 20 + ".0.0.1" + "1" * 20,
+        b"\xff\xfe0.1.0.4",
+    ],
+    ids=[
+        "empty",
+        "whitespace",
+        "no_counter",
+        "legacy_dash_counter",
+        "five_parts",
+        "latest",
+        "v_prefix",
+        "too_long",
+        "invalid_utf8",
+    ],
 )
 def test_build_version_rejected(tmp_path: Path, content: str | bytes) -> None:
     path = tmp_path / "BUILD_VERSION"
@@ -460,10 +481,10 @@ def test_build_version_missing_file(tmp_path: Path) -> None:
 
 def test_build_version_in_config_and_meta(paths: Paths) -> None:
     version_file = paths.data_dir / "BUILD_VERSION"
-    version_file.write_text("0.1.0-3\n", encoding="utf-8")
+    version_file.write_text("0.1.0.4\n", encoding="utf-8")
     config = load_gui_config(paths, hostname="h", version_file=version_file)
-    assert config.version == "0.1.0-3"
-    assert GuiService(paths, config).meta() == {"version": "0.1.0-3"}
+    assert config.version == "0.1.0.4"
+    assert GuiService(paths, config).meta() == {"version": "0.1.0.4"}
 
 
 def test_meta_without_version(paths: Paths) -> None:

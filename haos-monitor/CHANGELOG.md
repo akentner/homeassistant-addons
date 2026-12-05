@@ -3,6 +3,14 @@
 All notable changes to the **HAOS Monitor** add-on are documented in this file. The add-on is our own code with no
 upstream project, so every entry is add-on specific.
 
+## [0.8.3.2] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`0.8.3-1` → `0.8.3.2`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
+
 ## [0.8.3-1] - 2026-11-18
 
 ### Changed

@@ -3,6 +3,14 @@
 All notable changes to the **Marketplace Repo Proxy** add-on are documented in this file. The add-on is our own code
 with no upstream project, so every entry is add-on specific.
 
+## [0.1.0.4] - 2026-12-06
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`0.1.0-3` → `0.1.0.4`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change. The management page accepts the new build-version form (`X.Y.Z.N`) in its top bar.
+
 ## [0.1.0-3] - 2026-11-30
 
 ### Added

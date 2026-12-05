@@ -1,3 +1,9 @@
+## 2026.11.0.2
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`2026.11.0-1` → `2026.11.0.2`), so Home Assistant can order versions and its update entity switches on when an update
+  is available. No functional change.
+
 ## 2026.11.0-1
 
 - Security: `email_password` is a `password` field now, so the Supervisor API no longer returns it in clear text

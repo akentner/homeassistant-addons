@@ -42,7 +42,7 @@ from app.web.registration import REGISTRATION_STATES, read_registration
 LOG = logging.getLogger("mrp.gui")
 
 VERSION_FILE = Path("/opt/marketplace-repo-proxy/BUILD_VERSION")
-_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$")
+_VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+|-(?:alpha|beta|rc)[0-9]+)")
 _VERSION_MAX = 32
 DETAIL_MAX = 200
 _SYNC_TEXT_FIELDS = ("state", "last_started", "last_finished", "next_due", "reason")
@@ -50,7 +50,7 @@ _ROW_TEXT_FIELDS = ("last_attempt", "last_success", "last_change", "head")
 
 
 def read_build_version(path: Path = VERSION_FILE) -> str | None:
-    """The full add-on version (`X.Y.Z-N`) written at build time, or None: never a guessed or partial version."""
+    """The full add-on version (`X.Y.Z.N` or `X.Y.Z-{alpha|beta|rc}N`) written at build time, or None: never a guessed or partial version."""
     try:
         text = Path(path).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):

@@ -159,7 +159,7 @@ Everything else in the file is documentation of intent. In particular **both** `
 `internal/base-image-config.yaml` for the unrelated base-image workflow.
 
 The add-on versioning behaviour is therefore unconditional: the add-on version follows upstream, with the `config.yaml`
-subpatch reset to `-0`. All four configured add-ons record `version_pattern: "sync"` under `addon:`, which matches that
+subpatch reset to `.0`. All four configured add-ons record `version_pattern: "sync"` under `addon:`, which matches that
 behaviour; recording the `auto` value instead would change nothing, because nothing reads the key.
 
 `version_strip` is the key that actually does work. The three shapes in use:

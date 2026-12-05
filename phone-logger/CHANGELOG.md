@@ -1,3 +1,11 @@
+## 1.0.6.3
+
+### Changed
+
+- The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
+  (`1.0.6-2` → `1.0.6.3`), so Home Assistant can order versions and its update entity switches on when an update is
+  available. No functional change.
+
 ## 1.0.6-2
 
 ### Security

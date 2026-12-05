@@ -261,7 +261,7 @@ installations where installing these tools on the host is not practical.
 
 ## Repository Conventions
 
-- **Three-file versioning scheme** — every add-on keeps `config.yaml` (with subpatch `X.Y.Z-N`), `build.yaml` (no
+- **Three-file versioning scheme** — every add-on keeps `config.yaml` (with subpatch `X.Y.Z.N`), `build.yaml` (no
   subpatch, just `X.Y.Z`), and README badges (base `vX.Y.Z`) in sync. Use `make update-version ADDON=foo VERSION=1.2.3`
   to bump; manual edits will fail the `validate-versions.sh` pre-commit hook. The script **also creates and pushes the
   `<addon>/v<version>` git tag**. Images are built by one workflow, `build.yml` (calling the reusable
@@ -305,7 +305,7 @@ make validate-addons
 make check-all
 
 # Bump an add-on's version (NEVER edit versions manually — also creates and pushes the <addon>/v<version> git tag)
-make update-version ADDON=markdown-renderer VERSION=1.1.0-4
+make update-version ADDON=markdown-renderer VERSION=1.1.0.26
 ```
 
 ### Auto-Update System

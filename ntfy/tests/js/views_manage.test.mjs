@@ -89,7 +89,7 @@ test("health: status badge, version, sizes, plural-aware counts and a labelled R
   const root = await mount("tools");
   const text = all(root);
   assert.ok(badges(root).includes("OK"));
-  assert.match(text, /Version\s*2\.36\.0-0/);
+  assert.match(text, /Version\s*2\.36\.0\.1/);
   assert.match(text, /ntfy is healthy, role server/);
   assert.match(text, /auth\.db schema 10 \(supported\)/);
   assert.match(text, /auth\.db size\s*2 KiB/);

@@ -8,7 +8,7 @@ Each add-on follows a specific versioning scheme for better management.
 
 | File          | Format    | Example   | Purpose                      |
 | ------------- | --------- | --------- | ---------------------------- |
-| `config.yaml` | `X.Y.Z-N` | `1.3.1-0` | Add-on version with subpatch |
+| `config.yaml` | `X.Y.Z.N` | `1.3.1.0` | Add-on version with subpatch |
 | `build.yaml`  | `X.Y.Z`   | `1.3.1`   | Upstream binary version      |
 | `README.md`   | `vX.Y.Z`  | `v1.3.1`  | Badge display version        |
 
@@ -16,9 +16,9 @@ Each add-on follows a specific versioning scheme for better management.
 
 1. **config.yaml**:
 
-   - Always use subpatch format: `"X.Y.Z-N"`
-   - New upstream versions start with `-0`
-   - Add-on-only fixes increment: `-1`, `-2`, etc.
+   - Always use subpatch format with a dotted fourth part: `"X.Y.Z.N"`
+   - New upstream versions start with `.0`
+   - Add-on-only fixes increment: `.1`, `.2`, etc.
 
 2. **build.yaml**:
 
@@ -33,7 +33,7 @@ Each add-on follows a specific versioning scheme for better management.
 
 ```yaml
 # config.yaml
-version: "1.3.1-0"
+version: "1.3.1.0"
 
 # build.yaml
 VERSION: "1.3.1"
@@ -45,7 +45,7 @@ VERSION: "1.3.1"
 
 ### Why This Structure?
 
-- **Upstream-Sync**: Add-on version follows upstream with `-0` reset
+- **Upstream-Sync**: Add-on version follows upstream with `.0` reset
 - **Add-on-Fixes**: Local fixes can be incremented independently
 - **Clarity**: Clear separation between add-on and binary version
 - **Maintainability**: Better version control and update management
@@ -59,11 +59,11 @@ only the minimal pointer.
 Quick reference:
 
 ```bash
-# SemVer bump (resets subpatch to -0)
+# SemVer bump (resets subpatch to .0)
 make update-version ADDON=<addon-name> VERSION=1.7.2
 
 # Subpatch bump (preserves subpatch)
-make update-version ADDON=<addon-name> VERSION=1.7.2-1
+make update-version ADDON=<addon-name> VERSION=1.7.2.1
 ```
 
 The tool updates `config.yaml`, `build.yaml`, and `README.md` badges, then creates and pushes the git tag — but only
@@ -76,7 +76,7 @@ Add-ons using `version_pattern: "sync"` in `.upstream.yaml` benefit from:
 
 - Automatic detection of new upstream versions
 - Automatic update of `config.yaml`
-- Automatic reset of subpatch to `-0`
+- Automatic reset of subpatch to `.0`
 
 ## Add-on Presentation & Metadata
 
@@ -133,13 +133,13 @@ configuration:
 
 ### CHANGELOG.md
 
-Convention (Keep-a-Changelog style, confirmed via `network-tools/CHANGELOG.md`): `## [X.Y.Z-N] - YYYY-MM-DD` version
+Convention (Keep-a-Changelog style, confirmed via `network-tools/CHANGELOG.md`): `## [X.Y.Z.N] - YYYY-MM-DD` version
 headers matching `config.yaml`'s own subpatch-inclusive version string (not `build.yaml`'s upstream-only version), with
 `### Added` / `### Changed` / `### Fixed` subsections as applicable, and reference-style compare links at the bottom:
 
 ```markdown
-[Unreleased]: https://github.com/akentner/homeassistant-addons/compare/<addon>/vX.Y.Z-N...HEAD
-[X.Y.Z-N]: https://github.com/akentner/homeassistant-addons/compare/<addon>/vPREV...<addon>/vX.Y.Z-N
+[Unreleased]: https://github.com/akentner/homeassistant-addons/compare/<addon>/vX.Y.Z.N...HEAD
+[X.Y.Z.N]: https://github.com/akentner/homeassistant-addons/compare/<addon>/vPREV...<addon>/vX.Y.Z.N
 ```
 
 1. **Every version bump gets a CHANGELOG.md entry in the same commit/task**, describing the actual user-visible change —
@@ -177,7 +177,7 @@ A handful of real bugs fixed in this repo generalize into rules worth following 
    or image update — a small state file, a history log, generated config that must stay stable across restarts — must be
    written under `/data`, never under `/etc`, `/tmp`, or `/var` inside the image layer, which resets on every
    recreation.
-5. **Never bump a version with a bare `X.Y.Z`** — always pass the explicit full `X.Y.Z-N` string via
+5. **Never bump a version with a bare `X.Y.Z`** — always pass the explicit full `X.Y.Z.N` string via
    `make update-version ADDON=<name> VERSION=<explicit-string>`. See `## Versioning Rules` above; this is the same hard
    rule, repeated here only as a pointer, not duplicated.
 
@@ -243,7 +243,7 @@ A pre-commit hook automatically validates:
 
 - Correct versioning in all files
 - Consistency between version entries
-- Compliance with the subpatch format
+- Compliance with the subpatch format (`X.Y.Z.N`)
 
 Versioning is not the whole of it: see `## Security Scanning` below for the two security hooks that also run on every
 commit and in CI.

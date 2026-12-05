@@ -15,7 +15,7 @@ const { html, render } = await import(new URL("vendor/admin-ui/ui.mjs", STATIC))
 const { setLang } = await import(new URL("vendor/admin-ui/i18n.mjs", STATIC));
 const { App, infoPath } = await import(new URL("app.mjs", STATIC));
 const byId = (root, id) => findAll(root, n => prop(n, "id") === id)[0];
-const versions = { addon: "1.3.1-0", claude: "2.0.0", hc: "0.1.23", hc_tui: "0.1.27", codex: "0.167.0" };
+const versions = { addon: "1.3.1.1", claude: "2.0.0", hc: "0.1.23", hc_tui: "0.1.27", codex: "0.167.0" };
 
 async function mount(props = {}) {
   location.hash = "";

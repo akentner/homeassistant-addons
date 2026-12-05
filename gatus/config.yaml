@@ -1,6 +1,6 @@
 name: "Gatus"
 description: "Automated status and uptime monitoring with a beautiful dashboard"
-version: "5.38.0-2"
+version: "5.38.0.3"
 homeassistant: "2026.7.1"
 slug: "gatus"
 init: false

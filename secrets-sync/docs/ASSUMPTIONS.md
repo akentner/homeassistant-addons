@@ -30,4 +30,4 @@ One line each. Items marked DECIDED were confirmed by the user in the interview.
 - Manual sync gap stays 10 s; `run.sh` reads options with python3 instead of `bashio::config`.
 - `shrink_guard_percent` default is 30; a provider failure after a restart writes nothing.
 - hadolint 2.14.0 installed locally; Dockerfile is clean.
-- Release tag scheme: `secrets-sync/v<version>` (e.g. `secrets-sync/v0.1.0-0`).
+- Release tag scheme: `secrets-sync/v<version>` (e.g. `secrets-sync/v0.7.6.6`).
