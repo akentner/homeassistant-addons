@@ -47,7 +47,7 @@ export function Info({ versions, error }) {
   const tt = useT();
   const rows = [
     ["addon", tt("ca.info.addon")], ["claude", "Claude Code"], ["hc", "hc"], ["hc_tui", "hc-tui"],
-    ["opencode", "OpenCode"], ["codex", "Codex"],
+    ["codex", "Codex"],
   ];
   return html`<div class="info-content">
     <section class="card">
@@ -61,7 +61,6 @@ export function Info({ versions, error }) {
       <h2>${tt("ca.info.services")}</h2>
       <table class="data"><tbody>
         <tr><th scope="row">${tt("ca.info.terminal")}</th><td>${tt("ca.info.terminal.detail")}</td></tr>
-        <tr><th scope="row">OpenCode</th><td>${tt("ca.info.opencode.detail")}</td></tr>
         <tr><th scope="row">${tt("ca.nav.services")}</th><td>${tt("ca.info.services.detail")}</td></tr>
         <tr><th scope="row">SSH</th><td>${tt("ca.info.ssh.detail")}</td></tr>
       </tbody></table>

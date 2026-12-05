@@ -2,15 +2,14 @@
 
 [![Release][release-shield]][release] ![Project Stage][project-stage-shield] ![Project Maintenance][maintenance-shield]
 
-Terminal environment with Claude Code, OpenCode and OpenAI Codex in hc sessions — accessible via SSH and web terminal.
+Terminal environment with Claude Code and OpenAI Codex in hc sessions — accessible via SSH and web terminal.
 
 ## About
 
-This add-on provides a persistent development terminal inside Home Assistant with three AI coding assistants
+This add-on provides a persistent development terminal inside Home Assistant with two AI coding assistants
 pre-installed:
 
 - **Claude Code** (`claude`) — Anthropic's coding agent in the terminal
-- **OpenCode** (`opencode`) — OpenCode 2 AI agent (web/API server on port 4096)
 - **OpenAI Codex** (`codex`) — OpenAI's coding agent in the terminal (`codex login --device-auth`)
 
 Sessions are managed by **herdr-core (hc)** and shown with **hc-tui**: SSH and the web terminal attach to one shared

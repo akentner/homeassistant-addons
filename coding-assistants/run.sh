@@ -4,10 +4,8 @@
 LOG_LEVEL=$(bashio::config 'log_level')
 bashio::log.level "${LOG_LEVEL}"
 
-# Persist /data directories for all coding assistants
-mkdir -p \
-    /data/.config/opencode \
-    /data/.local/share/opencode
+# Persist /data directories (XDG config and data roots)
+mkdir -p /data/.config /data/.local/share
 
 # Git config persistence — copy on first run, then symlink
 if [[ -f /root/.gitconfig ]] && [[ ! -f /data/.gitconfig ]]; then
@@ -15,51 +13,6 @@ if [[ -f /root/.gitconfig ]] && [[ ! -f /data/.gitconfig ]]; then
 fi
 rm -f /root/.gitconfig
 ln -sf /data/.gitconfig /root/.gitconfig
-
-TOOLS_MD="/etc/coding-assistants/TOOLS.md"
-OPENCODE_JSON="/data/.config/opencode/opencode.json"
-[[ -f "${OPENCODE_JSON}" ]] || echo '{}' > "${OPENCODE_JSON}"
-tmp=$(mktemp)
-jq --rawfile inst "${TOOLS_MD}" '.instructions = [$inst]' "${OPENCODE_JSON}" > "${tmp}"
-cp "${tmp}" "${OPENCODE_JSON}"
-rm "${tmp}"
-bashio::log.info "Updated tool context in OpenCode instructions"
-
-# OpenCode 2 keeps MCP servers under mcp.servers (OpenCode 1: directly under mcp, with "enabled"). Move legacy entries
-# once so every writer below can use the new shape; idempotent, existing mcp.servers entries win.
-tmp=$(mktemp)
-jq '
-    if (.mcp // {}) | to_entries | map(select(.key != "servers")) | length > 0 then
-        .mcp = {
-            servers: (
-                ((.mcp | del(.servers)) | with_entries(
-                    .value |= (
-                        (if has("enabled") then . + {disabled: (.enabled | not)} else . end) | del(.enabled)
-                    )
-                )) + (.mcp.servers // {})
-            )
-        }
-    else . end
-' "${OPENCODE_JSON}" > "${tmp}" && cp "${tmp}" "${OPENCODE_JSON}"
-rm -f "${tmp}"
-
-# Opencode binary persistence — the bundled binary is seeded into /data when none is persisted or the persisted one is
-# older (e.g. a leftover OpenCode 1.x), then /root/.opencode/bin is symlinked to /data/opencode/bin. `opencode upgrade`
-# writes to $HOME/.opencode/bin, so routing that path through /data keeps user-initiated upgrades across container
-# rebuilds; a persisted version at least as new as the image seed is never touched.
-opencode_semver() { "$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1; }
-mkdir -p /data/opencode/bin
-OC_SEED_VERSION=$(opencode_semver /opt/opencode-initial/opencode) || OC_SEED_VERSION=""
-OC_PERSISTED_VERSION=""
-[[ -x /data/opencode/bin/opencode ]] && { OC_PERSISTED_VERSION=$(opencode_semver /data/opencode/bin/opencode) || OC_PERSISTED_VERSION=""; }
-if [[ -z "${OC_PERSISTED_VERSION}" ]] \
-    || [[ "$(printf '%s\n%s\n' "${OC_PERSISTED_VERSION}" "${OC_SEED_VERSION}" | sort -V | head -n 1)" != "${OC_SEED_VERSION}" ]]; then
-    cp /opt/opencode-initial/opencode /data/opencode/bin/opencode
-    chmod +x /data/opencode/bin/opencode
-    bashio::log.info "Seeded opencode ${OC_SEED_VERSION} into persistent storage (persisted: ${OC_PERSISTED_VERSION:-none})"
-fi
-rm -rf /root/.opencode/bin
-ln -s /data/opencode/bin /root/.opencode/bin
 
 # Claude Code binary persistence — the native installer layout is kept, rooted in /data. The updater honours
 # XDG_DATA_HOME=/data/.local/share (exported further below) and writes new versions to
@@ -160,19 +113,18 @@ ADDON_VERSION=$(bashio::addon.version)
 CLAUDE_VERSION=$(/root/.local/bin/claude --version 2>/dev/null | head -n 1 | cut -d' ' -f1) || true
 HC_BIN_VERSION=$(hc --version 2>/dev/null | head -n 1 | cut -d' ' -f2) || true
 HC_TUI_BIN_VERSION=$(hc-tui --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1) || true
-OPENCODE_VERSION=$(opencode --version 2>/dev/null | head -1)
 CODEX_BIN_VERSION=$(codex --version 2>/dev/null | head -n 1 | awk '{print $NF}') || true
 MOTD_HA_URL=$(bashio::config 'ha_url')
 cat > /etc/motd << EOF
-Coding Assistants ${ADDON_VERSION}  |  claude ${CLAUDE_VERSION}  |  hc ${HC_BIN_VERSION}  |  hc-tui ${HC_TUI_BIN_VERSION}  |  opencode ${OPENCODE_VERSION}  |  codex ${CODEX_BIN_VERSION}
+Coding Assistants ${ADDON_VERSION}  |  claude ${CLAUDE_VERSION}  |  hc ${HC_BIN_VERSION}  |  hc-tui ${HC_TUI_BIN_VERSION}  |  codex ${CODEX_BIN_VERSION}
 HA: ${MOTD_HA_URL}
 EOF
 
 # Version info for web UI
 # slug: HA's info page of this add-on (/config/app/<slug>/info) is linked from the topbar; empty hides the link
 ADDON_SLUG=$(bashio::api.supervisor GET /addons/self/info false ".slug" 2> /dev/null) || ADDON_SLUG=""
-printf '{"addon":"%s","slug":"%s","claude":"%s","hc":"%s","hc_tui":"%s","opencode":"%s","codex":"%s"}\n' \
-    "${ADDON_VERSION}" "${ADDON_SLUG}" "${CLAUDE_VERSION}" "${HC_BIN_VERSION}" "${HC_TUI_BIN_VERSION}" "${OPENCODE_VERSION}" "${CODEX_BIN_VERSION}" \
+printf '{"addon":"%s","slug":"%s","claude":"%s","hc":"%s","hc_tui":"%s","codex":"%s"}\n' \
+    "${ADDON_VERSION}" "${ADDON_SLUG}" "${CLAUDE_VERSION}" "${HC_BIN_VERSION}" "${HC_TUI_BIN_VERSION}" "${CODEX_BIN_VERSION}" \
     > /opt/coding-assistants/versions.json
 
 # Fish config persistence — copy defaults on first run, then symlink
@@ -220,25 +172,8 @@ codex_mcp_merge() {
     return 1
 }
 
-# MCP server auto-registration — merge addon config into OpenCode's opencode.json
+# MCP server auto-registration — merge the add-on's mcp_servers option into the Claude Code and Codex configuration
 if jq -e '.mcp_servers | length > 0' /data/options.json > /dev/null 2>&1; then
-    # OpenCode 2 format: mcp.servers = { name: { type: "local", command: [...] } }
-    OPENCODE_JSON="/data/.config/opencode/opencode.json"
-    [[ -f "${OPENCODE_JSON}" ]] || echo '{}' > "${OPENCODE_JSON}"
-    MCP_OBJ_OC=$(jq -c '
-        .mcp_servers
-        | map(select(.type != "http"))
-        | map({ (.name): { type: "local", command: ([.command] + (.args // [])) } })
-        | add // {}
-    ' /data/options.json)
-    tmp=$(mktemp)
-    jq --argjson mcp "${MCP_OBJ_OC}" '.mcp.servers = ($mcp + (.mcp.servers // {}))' "${OPENCODE_JSON}" > "${tmp}"
-    cp "${tmp}" "${OPENCODE_JSON}"
-    rm "${tmp}"
-
-    MCP_COUNT=$(jq -r '.mcp_servers | length' /data/options.json)
-    bashio::log.info "Registered ${MCP_COUNT} MCP server(s) in OpenCode config"
-
     # Claude Code format (user scope, /data/.claude.json): http -> { type, url }; everything else -> stdio with
     # args and an env object. Existing entries win (see claude_mcp_merge).
     MCP_OBJ_CLAUDE=$(jq -c '
@@ -295,22 +230,9 @@ if bashio::config.true 'zigbee2mqtt.enabled'; then
             LOG_LEVEL: $log
         }')
 
-    # Register in OpenCode opencode.json
-    OPENCODE_JSON="/data/.config/opencode/opencode.json"
-    [[ -f "${OPENCODE_JSON}" ]] || echo '{}' > "${OPENCODE_JSON}"
-    tmp=$(mktemp)
-    jq '.mcp.servers["zigbee2mqtt"] = {
-            type: "local",
-            command: ["node", "/opt/mcp2zigbee2mqtt/dist/index.js"]
-        }' "${OPENCODE_JSON}" > "${tmp}"
-    cp "${tmp}" "${OPENCODE_JSON}"
-    rm "${tmp}"
-
-    bashio::log.info "Registered zigbee2mqtt MCP server in OpenCode config"
-
     # Claude Code (user scope): the entry carries an explicit env object. Claude's stdio servers are not guaranteed
     # to inherit the add-on environment, and the MQTT_* exports appended to the profile files below are lost again
-    # when those files are rewritten later in this script (the OpenCode entry silently depends on them).
+    # when those files are rewritten later in this script (an entry without env would silently depend on them).
     Z2M_OBJ_CLAUDE=$(jq -n --argjson env "${Z2M_ENV_JSON}" '{
         zigbee2mqtt: {
             type: "stdio",
@@ -350,7 +272,7 @@ if bashio::config.true 'zigbee2mqtt.enabled'; then
 fi
 
 # mycli / MariaDB auto-configuration — writes /data/.myclirc, generates per-connection
-# mcp-server-mysql wrapper scripts, registers them in OpenCode, and exports
+# mcp-server-mysql wrapper scripts, registers them for Claude Code and Codex, and exports
 # default-connection env vars (MYCLI_*) to /etc/profile.d/00-coding-assistants.sh.
 # Fish env var append happens later (after FISH_CONF is built).
 if bashio::config.true 'mycli.enabled'; then
@@ -442,15 +364,6 @@ PYEOF
         } > "${mcp_script}"
         chmod 700 "${mcp_script}"
 
-        # Register in OpenCode (opencode.json → mcp.servers)
-        OPENCODE_JSON="/data/.config/opencode/opencode.json"
-        [[ -f "${OPENCODE_JSON}" ]] || echo '{}' > "${OPENCODE_JSON}"
-        tmp=$(mktemp)
-        jq --arg n "${mcp_name}" --arg cmd "${mcp_script}" \
-            '.mcp.servers[$n] = { type: "local", command: [$cmd] }' "${OPENCODE_JSON}" > "${tmp}"
-        cp "${tmp}" "${OPENCODE_JSON}"
-        rm "${tmp}"
-
         # Register in Claude Code (/data/.claude.json → mcpServers); the wrapper bakes in MYSQL_*, so env stays empty
         if claude_mcp_merge "$(jq -cn --arg n "${mcp_name}" --arg cmd "${mcp_script}" \
             '{ ($n): { type: "stdio", command: $cmd, args: [], env: {} } }')"; then
@@ -464,7 +377,6 @@ PYEOF
         fi
     done < <(jq -c '.mycli.connections[]' /data/options.json)
 
-    bashio::log.info "Registered ${CONNECTION_COUNT} mariadb-mcp server(s) in OpenCode config"
     bashio::log.info "Registered ${CLAUDE_MARIADB_COUNT} mariadb-mcp server(s) in Claude Code config"
     bashio::log.info "Registered ${CODEX_MARIADB_COUNT} mariadb-mcp server(s) in Codex config"
 
@@ -490,7 +402,7 @@ mkdir -p /etc/profile.d
 : > /etc/profile.d/00-coding-assistants.sh
 chmod +x /etc/profile.d/00-coding-assistants.sh
 
-# XDG redirects — opencode (and other XDG-compliant tools) store data in /data
+# XDG redirects — XDG-compliant tools store config, data and state in /data
 # Tool paths
 HA_URL=$(bashio::config 'ha_url')
 HA_TOKEN=$(bashio::config 'ha_token')
@@ -505,7 +417,7 @@ export XDG_STATE_HOME="/data/.local/state"
 export CODEX_HOME="/data/.codex"
 export HC_SOCKET="/run/hc/core.sock"
 export HC_TUI_NO_UPDATE_CHECK=1
-export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
+export PATH="/root/.local/bin:/usr/local/bin:$PATH"
 EOF
     printf 'export HA_URL=%q\n' "${HA_URL}"
     printf 'export HA_TOKEN=%q\n' "${HA_TOKEN}"
@@ -530,7 +442,7 @@ if jq -e '.bash_aliases | length > 0' /data/options.json > /dev/null 2>&1; then
 fi
 
 # Export for current process so ttyd/sshd children inherit them
-export PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:$PATH"
+export PATH="/root/.local/bin:/usr/local/bin:$PATH"
 export XDG_CONFIG_HOME="/data/.config"
 export XDG_DATA_HOME="/data/.local/share"
 export XDG_STATE_HOME="/data/.local/state"
@@ -591,7 +503,7 @@ set -x CODEX_HOME /data/.codex
 set -x HC_SOCKET /run/hc/core.sock
 set -x HC_TUI_NO_UPDATE_CHECK 1
 set -U fish_user_paths (string match -rv '^/homeassistant/(bin|scripts/bin)' $fish_user_paths)
-fish_add_path /root/.opencode/bin /root/.local/bin /usr/local/bin
+fish_add_path /root/.local/bin /usr/local/bin
 
 # Tool integrations
 zoxide init fish | source
@@ -771,21 +683,6 @@ esac
 
 FONT_SIZE=$(bashio::config 'terminal_font_size')
 FONT_FAMILY=$(bashio::config 'terminal_font_family')
-
-# Start opencode server (port 4096). OpenCode 2 always protects the API with a password (basic auth, user "opencode")
-# and prints a random one to its log when OPENCODE_PASSWORD is unset. Use the option, else a generated password kept in
-# /data/.opencode-password (mode 600; read it with `cat`). The variable is passed to the server process only, never
-# exported to the shells, written to the profile files or logged.
-OC_PASSWORD=$(bashio::config 'opencode_password') || OC_PASSWORD=""
-if [[ -z "${OC_PASSWORD}" || "${OC_PASSWORD}" == "null" ]]; then
-    if [[ ! -s /data/.opencode-password ]]; then
-        (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > /data/.opencode-password)
-    fi
-    OC_PASSWORD=$(cat /data/.opencode-password)
-fi
-bashio::log.info "Starting opencode server on port 4096 (basic auth, user opencode)..."
-OPENCODE_PASSWORD="${OC_PASSWORD}" opencode serve --port 4096 --hostname 0.0.0.0 &
-unset OC_PASSWORD
 
 # Start Ovis -- the web UI for the hc terminals and agents (fork akentner/ovis, base path support), bound to localhost;
 # nginx proxies /services/ to it and strips the prefix (the ingress path arrives in X-Ingress-Path).

@@ -62,20 +62,6 @@
     },
     {
       "customType": "regex",
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "anomalyco/opencode",
-      "extractVersionTemplate": "^v(?<version>2\\.\\d+\\.\\d+)$",
-      "fileMatch": [
-        "^coding-assistants/build\\.yaml$",
-        "^coding-assistants/Dockerfile$"
-      ],
-      "matchStrings": [
-        "OPENCODE_VERSION[:=]\\s*\"?(?<currentValue>\\d+\\.\\d+\\.\\d+)\"?"
-      ],
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
       "fileMatch": [
         "^coding-assistants/build\\.yaml$"
       ],
@@ -146,17 +132,6 @@
       "groupName": "coding-assistants codex",
       "matchDepNames": [
         "openai/codex"
-      ],
-      "matchManagers": [
-        "custom.regex"
-      ]
-    },
-    {
-      "additionalBranchPrefix": "coding-assistants-",
-      "description": "OpenCode bump: .github/workflows/refresh-pins.yml refreshes the SHA256 digests and the add-on subpatch on this branch",
-      "groupName": "coding-assistants opencode",
-      "matchDepNames": [
-        "anomalyco/opencode"
       ],
       "matchManagers": [
         "custom.regex"

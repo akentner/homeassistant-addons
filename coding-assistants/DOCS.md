@@ -86,13 +86,6 @@ Optional password. An OpenAI API key, exported as `OPENAI_API_KEY` into the same
 options (never written to a file or the log). An empty option exports nothing, so Codex uses the ChatGPT login of
 `codex login --device-auth`, see [OpenAI Codex](#openai-codex).
 
-### `opencode_password`
-
-Optional password for the OpenCode server on port 4096 (HTTP basic auth, user `opencode`). OpenCode 2 always protects
-its API: without this option the add-on generates a password once, stores it in `/data/.opencode-password` (mode 600)
-and keeps it across restarts; read it with `cat /data/.opencode-password`. The value is passed to the server process
-only, never exported to the shells, written to the profile files or logged.
-
 ### `ovis_token`
 
 Optional password. The token that signs you in to the [Ovis web UI](#web-ui) (Services tab). Ovis is never open: without
@@ -105,10 +98,10 @@ which would open it to every container that can reach port 8099 (see the note un
 ### `zigbee2mqtt`
 
 Dedicated integration for the [zigbee2mqtt MCP server](https://github.com/akentner/mcp2zigbee2mqtt). When enabled, the
-MCP server is automatically registered in OpenCode and Claude Code — no manual `mcp_servers` entry required. MQTT
+MCP server is automatically registered in Claude Code and Codex — no manual `mcp_servers` entry required. MQTT
 connection variables (`MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_BASE_TOPIC`) are also injected into
-every session. The Claude Code entry carries these values in its own `env` object, so it does not depend on the shell
-environment.
+every session. The Claude Code and Codex entries carry these values in their own `env` object, so they do not depend on
+the shell environment.
 
 ```yaml
 zigbee2mqtt:
@@ -135,8 +128,8 @@ zigbee2mqtt:
 
 Configures one or more MariaDB/MySQL connections for the bundled `mycli` client and `mcp-server-mysql` MCP server. When
 enabled, each connection becomes a DSN alias in `/data/.myclirc` (chmod 600) and an auto-registered MCP server
-(`mariadb-<name>`) for OpenCode, Claude Code and Codex. The active default connection is exposed as `MYCLI_HOST` /
-`MYCLI_PORT` / `MYCLI_USER` / `MYCLI_PASSWORD` / `MYCLI_DATABASE` env vars in every shell.
+(`mariadb-<name>`) for Claude Code and Codex. The active default connection is exposed as `MYCLI_HOST` / `MYCLI_PORT` /
+`MYCLI_USER` / `MYCLI_PASSWORD` / `MYCLI_DATABASE` env vars in every shell.
 
 Connection names must match `[a-zA-Z0-9_-]+` and must be unique. Names are case-insensitive DSN aliases — pass them to
 mycli via `mycli -D <name>`. Without an explicit `default`, the first entry is used.
@@ -174,12 +167,12 @@ mycli:
 
 ### `mcp_servers`
 
-Manual MCP server registrations. Each entry is merged on startup into the configuration of both assistants: OpenCode
-(`opencode.json`) and Claude Code (user scope, `.mcpServers` in `/data/.claude.json`). Use this for MCP servers that do
-not have a dedicated config block above.
+Manual MCP server registrations. Each entry is merged on startup into the configuration of both assistants: Claude Code
+(user scope, `.mcpServers` in `/data/.claude.json`) and Codex (`/data/.codex/config.toml`). Use this for MCP servers
+that do not have a dedicated config block above.
 
-Entries of type `http` are registered for Claude Code only; the OpenCode registration handles `stdio` entries. For
-Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`, `args` and `env`.
+For Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`, `args` and
+`env`. Codex receives an `http` entry as `url`, any other entry as `command`, `args` and `env`.
 
 **Existing entries win.** The add-on only adds missing servers; an entry that already exists in `/data/.claude.json`
 (from an earlier start or edited by you) is never overwritten. Your edits therefore survive restarts, but a changed
@@ -191,9 +184,7 @@ claude mcp remove <name> --scope user
 ```
 
 (or delete the key from `.mcpServers` in `/data/.claude.json`). The add-on re-creates it from the current options on the
-next start. OpenCode entries are merged the same way: under `mcp.servers` in `opencode.json` in
-`/data/.config/opencode/` (OpenCode 2 layout; entries of the OpenCode 1 layout directly under `mcp` are moved there once
-on start).
+next start. Codex entries are merged the same way (your own entries in `config.toml` win).
 
 ```yaml
 mcp_servers:
@@ -260,7 +251,6 @@ nested shells from attaching again.
 | Tool           | Purpose                |
 | -------------- | ---------------------- |
 | `claude`       | Claude Code            |
-| `opencode`     | OpenCode AI agent      |
 | `codex`        | OpenAI Codex CLI       |
 | `git`, `gh`    | Git + GitHub CLI       |
 | `jq`, `yq`     | JSON / YAML query      |
@@ -279,31 +269,6 @@ nested shells from attaching again.
 | `curl`, `wget` | HTTP utilities         |
 | `mycli`        | MariaDB/MySQL client   |
 | `sqlite3`      | SQLite CLI for HA      |
-
-## OpenCode
-
-OpenCode 2 is installed as a pinned release binary (`OPENCODE_VERSION` and the SHA256 digests `OPENCODE_SHA256_X86_64` /
-`OPENCODE_SHA256_AARCH64` as `ARG` defaults in the `Dockerfile`, mirrored 1:1 in `build.yaml` and checked by
-`internal/verify-coding-assistants.sh drift`). The server runs on port 4096 with basic auth, see
-[`opencode_password`](#opencode_password).
-
-### Upgrading `opencode`
-
-`opencode` can be upgraded inside a running container — no add-on rebuild required.
-
-```bash
-opencode upgrade        # downloads the latest release to ~/.opencode/bin
-```
-
-The opencode binary lives under `/root/.opencode/bin`, which the add-on symlinks into the persistent `/data` volume.
-Upgrades therefore survive container restarts and rebuilds. On every start the bundled binary replaces the persisted one
-only when it is newer (a leftover OpenCode 1.x is replaced by the bundled OpenCode 2); a persisted version at least as
-new as the image is never touched. Delete `/data/opencode/bin/opencode` to fall back to the bundled one.
-
-### Updating the bundled version
-
-Renovate opens a PR that bumps `OPENCODE_VERSION` in the `Dockerfile` and `build.yaml` (2.x releases only). It cannot
-update the digests; see [Renovate PRs and pins](#renovate-prs-and-pins).
 
 ## Claude Code
 
@@ -347,13 +312,13 @@ never deleted.
 
 ### Tool context in `CLAUDE.md`
 
-The tool description of the add-on (the same text OpenCode receives as instructions) is injected into
+The tool description of the add-on (the same text Codex receives in `/data/.codex/AGENTS.md`) is injected into
 `/data/.claude/CLAUDE.md` between the markers `<!-- coding-assistants:begin -->` and `<!-- coding-assistants:end -->`.
 The block is rewritten on every start; any text you write outside the markers is preserved.
 
 ### MCP servers
 
-Claude Code receives the same MCP servers as OpenCode: the `mcp_servers` option, the `zigbee2mqtt` integration and the
+Claude Code and Codex receive the same MCP servers: the `mcp_servers` option, the `zigbee2mqtt` integration and the
 `mariadb-<name>` servers of `mycli`. They are registered at user scope in `/data/.claude.json`. Existing entries are
 never overwritten, which means your edits survive but old add-on values stay frozen; how to refresh an entry is
 described under [`mcp_servers`](#mcp_servers). A `/data/.claude.json` that cannot be parsed is left untouched and the
@@ -426,9 +391,8 @@ HA's header height (56 CSS px fallback, including its border); safe-area padding
 
 The terminal is a separate embedded application: switching views does not recreate its iframe or restart sessions. The
 terminal keeps the font and theme from the add-on options; changing the outer HA theme does not change the terminal
-palette. The Services tab shows the [Ovis web UI](#web-ui) in a second iframe, opened on first use. OpenCode opens
-separately on port 4096. The Info view shows versions, services, documentation and terminal shortcuts; `info.html` still
-opens that view.
+palette. The Services tab shows the [Ovis web UI](#web-ui) in a second iframe, opened on first use. The Info view shows
+versions, services, documentation and terminal shortcuts; `info.html` still opens that view.
 
 **Old UI still visible after an update:** the HA ingress frame can hold a cached copy of the previous page (releases
 before 1.3.2-1 sent no cache headers). A hard reload of the HA tab does not always reach the frame. Open the add-on URL
@@ -494,8 +458,7 @@ Renovate (GitHub App, no `postUpgradeTasks`) only bumps the `*_VERSION` values i
 `renovate/*` branch of this repository that touches `coding-assistants/`, the workflow
 `.github/workflows/refresh-pins.yml` runs `internal/refresh-pins-ci.sh`:
 
-- `internal/update-tool-pins.sh`, `update-codex-pins.sh` and `update-opencode-pins.sh` (Dockerfile ARGs and SHA256
-  pins),
+- `internal/update-tool-pins.sh` and `update-codex-pins.sh` (Dockerfile ARGs and SHA256 pins),
 - scenario `drift` of `internal/verify-coding-assistants.sh`,
 - add-on subpatch bump (`make update-version --no-tag` equivalent) plus a CHANGELOG entry, only when the PR has no
   version bump yet,
@@ -576,8 +539,8 @@ mycli schema                # show the schema of the default database
 mycli -h db.example.com     # ad-hoc override (any standard mysql CLI flag works)
 ```
 
-All connections are auto-registered as a `mariadb-<name>` MCP server, so OpenCode can run SQL against them without
-leaving the assistant:
+All connections are auto-registered as a `mariadb-<name>` MCP server, so Claude Code and Codex can run SQL against them
+without leaving the assistant:
 
 > "Use the `mariadb-homeassistant` MCP tools to list the last 24 hours of `sensor.*` state changes."
 

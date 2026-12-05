@@ -288,34 +288,6 @@ RUN export BUN_INSTALL_CACHE_DIR=/tmp/bun-cache \
 # graphify — knowledge graph skill for AI coding assistants
 RUN uv tool install graphifyy
 
-# opencode 2 — pinned release binary (glibc build, runs on Bookworm). The 1.x installer (opencode.ai/install) refuses
-# 2.x, so the binary is fetched from the GitHub release instead. The ARG defaults are mirrored 1:1 in build.yaml
-# (verify scenario `drift`); the digests are the GitHub release asset digests of tag v<version>. Renovate bumps
-# OPENCODE_VERSION only: refresh the digests with internal/update-opencode-pins.sh.
-# The binary is placed where the official installer (and `opencode upgrade`) writes it, $HOME/.opencode/bin, and a copy is
-# stashed at /opt/opencode-initial/ so run.sh can seed it into the persistent /data volume (only when it is newer than
-# what is persisted); user-initiated upgrades persist across container rebuilds.
-ARG OPENCODE_VERSION=2.3.2
-ARG OPENCODE_SHA256_X86_64=563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0
-ARG OPENCODE_SHA256_AARCH64=9d10185acdb72336e086e699ca363a6065f410fd3c1caed0dc8046e95ac06ccb
-RUN ARCH=$(uname -m) \
-    && case "${ARCH}" in \
-        x86_64) OPENCODE_ASSET="opencode-linux-x64"; OPENCODE_SHA256="${OPENCODE_SHA256_X86_64}" ;; \
-        aarch64) OPENCODE_ASSET="opencode-linux-arm64"; OPENCODE_SHA256="${OPENCODE_SHA256_AARCH64}" ;; \
-        *) echo "opencode: unsupported architecture ${ARCH}" >&2; exit 1 ;; \
-    esac \
-    && mkdir -p /tmp/opencode /root/.opencode/bin /opt/opencode-initial \
-    && curl -fsSL \
-        "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${OPENCODE_ASSET}.tar.gz" \
-        -o /tmp/opencode/opencode.tar.gz \
-    && echo "${OPENCODE_SHA256}  /tmp/opencode/opencode.tar.gz" | sha256sum -c - \
-    && tar xzf /tmp/opencode/opencode.tar.gz -C /tmp/opencode \
-    && install -m 0755 /tmp/opencode/opencode /root/.opencode/bin/opencode \
-    && cp /root/.opencode/bin/opencode /opt/opencode-initial/opencode \
-    && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode \
-    && rm -rf /tmp/opencode \
-    && [ "$(opencode --version | grep -oE '[0-9]+[.][0-9]+[.][0-9]+' | head -n 1)" = "${OPENCODE_VERSION}" ]
-
 # Claude Code — native installer (no Node dependency). The installer places the versioned binary in
 # /root/.local/share/claude/versions/<ver> and a launcher symlink in /root/.local/bin/claude; both are moved out
 # of /root so no per-user state is baked into the image. The single binary (~250 MB) is kept once, as a seed in
