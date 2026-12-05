@@ -178,8 +178,8 @@ Manual MCP server registrations. Each entry is merged on startup into the config
 (user scope, `.mcpServers` in `/data/.claude.json`) and Codex (`/data/.codex/config.toml`). Use this for MCP servers
 that do not have a dedicated config block above.
 
-For Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`, `args` and
-`env`. Codex receives an `http` entry as `url`, any other entry as `command`, `args` and `env`.
+For Claude Code an `http` entry becomes `{type, url}`, any other entry a `stdio` server with `command`. Codex receives
+an `http` entry as `url`, any other entry as `command`.
 
 **Existing entries win.** The add-on only adds missing servers; an entry that already exists in `/data/.claude.json`
 (from an earlier start or edited by you) is never overwritten. Your edits therefore survive restarts, but a changed
@@ -201,14 +201,6 @@ mcp_servers:
   - name: remote-server
     type: http
     url: http://192.168.1.10:9000/token
-  - name: server-with-env
-    type: stdio
-    command: node
-    args:
-      - /opt/my-mcp/index.js
-    env:
-      - name: API_KEY
-        value: secret
 ```
 
 | Field     | Required   | Description                                            |
@@ -217,7 +209,6 @@ mcp_servers:
 | `type`    | yes        | `stdio` for local process, `http` for remote endpoint  |
 | `command` | stdio only | Executable to run                                      |
 | `url`     | http only  | Full URL including auth token (password field, masked) |
-| `env`     | no         | List of `{name, value}` env vars passed to the process |
 
 ## SSH Access
 
