@@ -16,7 +16,8 @@ pre-installed:
 - **GitHub Copilot CLI** (`copilot`) — GitHub Copilot in the terminal
 
 Sessions are managed by **herdr-core (hc)** and shown with **hc-tui**: SSH and the web terminal attach to one shared
-session that survives disconnects. The terminal is reachable via HA ingress (web) and SSH on a published port.
+session that survives disconnects. The terminal is reachable via HA ingress (web) and SSH on a published port; Ovis
+shows the same terminals in a web UI.
 
 Access to your HA configuration directory (`/homeassistant`) is included so the assistants can read and modify your
 automations, scripts, and configs directly.
@@ -25,6 +26,8 @@ automations, scripts, and configs directly.
 
 - SSH server with public-key authentication (port configurable via HA network settings)
 - Web terminal via HA ingress (no port forwarding needed)
+- **Services** tab with the [Ovis](https://github.com/devswha/ovis) web UI for the hc terminals and agents (a fork with
+  base-path support, token login via the `ovis_token` option)
 - Shared Admin UI shell with Home Assistant theme sync and compact navigation with icons
 - Persistent hc session (spaces, tabs, panes) shared between SSH and web terminal
 - Claude Code with a persistent, self-updating install, persisted login state and the add-on's MCP servers registered

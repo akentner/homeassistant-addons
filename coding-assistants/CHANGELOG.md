@@ -7,6 +7,29 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3-13] - 2026-12-05
+
+### Added
+
+- **Web UI back under Services: [Ovis](https://github.com/devswha/ovis)**, a browser client for the hc terminals and
+  agents, served by nginx at `<ingress>/services/` (new **Services** tab). Ovis comes from the fork `akentner/ovis`
+  (branch `feat/base-path`, pinned by the commit `OVIS_REF`) because upstream cannot run below the dynamic Home
+  Assistant ingress path yet (issue devswha/ovis#5316); the add-on returns to an upstream release once the base path
+  lands there. It is built with Bun during the image build, listens on `127.0.0.1:7317` only, keeps its state in
+  `/data/.ovis` and has telemetry off.
+- Option **`ovis_token`** (password, optional): the sign-in token for Ovis. When empty, a token is generated once into
+  `/data/.ovis-token` (mode 600). Ovis is never open without a token; the value never reaches the log, the shells or the
+  hc core.
+- Verify scenario `ovis` (Ovis behind nginx under an ingress-like prefix: shell, asset, API, cookies, WebSocket,
+  same-origin check, frame policy, hc core environment).
+- The Ovis pin is the fork's branch rebased onto upstream Ovis `main` (`71d486632`, 5 fork commits on top; commit
+  `b8548237`), no longer on top of the v0.5.15 release. The build steps are unchanged.
+
+### Known gaps
+
+- Not tested against a real Home Assistant ingress, over HTTPS (`Secure` cookies), for the file viewer and media, or for
+  installing Ovis as a PWA. See the Web UI section in `DOCS.md`.
+
 ## [1.3.3-12] - 2026-12-05
 
 ### Changed
@@ -29,10 +52,8 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 - The herdr plugins `herdr-subagent-watch` and `herdr-claude-limits` (`/opt/herdr-plugins`).
 - **The web UI for agents at `/services/` (herdr-web-service) and its Services tab, including the option
-  `herdr_web_password` and the nginx `/services/` route. The web UI is missing until an
-  [Ovis](https://github.com/devswha/ovis) solution exists** (Ovis cannot run below the dynamic Home Assistant ingress
-  path yet; an upstream issue asks for base-path support). The web terminal and SSH are unaffected. A leftover
-  `herdr_web_password` in the add-on configuration is ignored by the Supervisor.
+  `herdr_web_password` and the nginx `/services/` route** (superseded by Ovis in 1.3.3-13). The web terminal and SSH are
+  unaffected. A leftover `herdr_web_password` in the add-on configuration is ignored by the Supervisor.
 - Terminals of a herdr session running during the update end with the add-on restart.
 
 ## [1.3.3-11] - 2026-12-03

@@ -254,8 +254,8 @@ TLS for production use.
 _Terminal with Claude Code, OpenCode and GitHub Copilot CLI in hc sessions — accessible via SSH and web terminal._
 
 Pre-alpha developer add-on that bundles Claude Code, OpenCode and the GitHub Copilot CLI into a single container exposed
-via SSH and a web terminal, with sessions managed by herdr-core (hc). Designed for Home Assistant OS / Supervised
-installations where installing these tools on the host is not practical.
+via SSH, a web terminal and the Ovis web UI, with sessions managed by herdr-core (hc). Designed for Home Assistant OS /
+Supervised installations where installing these tools on the host is not practical.
 
 **Status:** Pre-alpha — APIs and configuration may change without notice.
 
