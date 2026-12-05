@@ -92,10 +92,10 @@ export function infoPath(health) {
   return /^[a-z0-9][a-z0-9_]{0,63}$/.test(slug) ? `/config/app/${slug}/config` : null;
 }
 
-// "2.37.2-6" -> "2.37.2": the subpatch counts add-on-only fixes; anything that is not a version shows nothing.
-export function semver(raw) {
-  const match = /^(\d+\.\d+\.\d+)(?:-[\w.]+)?$/.exec(typeof raw === "string" ? raw : "");
-  return match ? match[1] : "";
+// "2.38.3.1" -> "v2.38.3.1": the full add-on version incl. the counter (add-on-only fixes) so two builds of the same
+// ntfy version stay distinguishable; anything that is not a version (X.Y.Z.N or X.Y.Z-{alpha|beta|rc}N) shows nothing.
+export function addonVersion(raw) {
+  return typeof raw === "string" && /^\d+\.\d+\.\d+(?:\.\d+|-(?:alpha|beta|rc)\d+)$/.test(raw) ? `v${raw}` : "";
 }
 
 // The health and data pages were merged into tools: old bookmarks (#/health, #/data) land there instead of on users.
@@ -149,7 +149,7 @@ export function App({ ha, load = loadView }) {
 
   return html`<div>
     <${Topbar} title=${tt("app.title")} status=${status} bridge=${bridge} views=${VIEWS} activeId=${route.id} nav="topbar" infoPath=${infoPath(health)} showLang=${false}
-      version=${semver(health && health.addon_version)} />
+      version=${addonVersion(health && health.addon_version)} />
     <main>
       ${health &&
       health.status === "degraded" &&
