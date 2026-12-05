@@ -4,6 +4,39 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.112.2
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.112.2
+
+5 PRs. 2 fixed, 1 changed. 1 needs action
+
+### Action required
+
+- **Vertex AI and Gemini:** Set `GEMINI_API_BASE` on the proxy instead of sending `api_base` per request on
+  `/v1beta/agents` (#56318)
+
+### Changes
+
+- **Vertex AI and Gemini:** Changed `/v1beta/agents` to answer 400 when a request sets the Gemini endpoint in
+  `litellm_params_template` (#56318)
+- **Keys, teams and auth:** Fixed key auth failing behind a self-managed PgBouncer that rejects the `extra_float_digits`
+  startup parameter, broken since v1.112.0 (#56231)
+- **Deployment:** Fixed startup crash on pods with a read-only root filesystem and no writable temp directory (#55719)
+
+---
+
+Backport #55838 · Backport #55931 · Backport #56305 ·
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.112.1...v1.112.2)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.112.1
 ```
 
