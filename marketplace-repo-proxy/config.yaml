@@ -1,6 +1,6 @@
 name: "Marketplace Repo Proxy"
 description: "Read-only git proxy that serves private GitHub add-on repositories to the HA store under per-user URLs"
-version: "0.1.0-2"
+version: "0.1.0-3"
 stage: "experimental"
 slug: "marketplace_repo_proxy"
 init: false
@@ -16,6 +16,11 @@ ports:
   8080/tcp: null
 ports_description:
   8080/tcp: "Proxy endpoint (optional; internal access via the add-on hostname works without publishing)"
+ingress: true
+ingress_port: 8099
+panel_icon: "mdi:source-repository"
+panel_title: "Repo Proxy"
+panel_admin: true
 options:
   github_token: ""
   sync_interval: 15
