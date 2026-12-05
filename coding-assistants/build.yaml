@@ -18,7 +18,7 @@ args:
   YQ_VERSION: "4.54.3"
   YQ_SHA256_X86_64: "129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"
   # renovate: datasource=github-releases depName=home-assistant/cli
-  HA_CLI_VERSION: "6.0.0"
+  HA_CLI_VERSION: "6.1.1"
   HA_CLI_SHA256_X86_64: "faab39046723cb68d43e9d5c8ac5a2cf105f3ecb3f5c8a01c0999c2699c56489"
   # renovate: datasource=github-releases depName=tsl0922/ttyd
   TTYD_VERSION: "1.7.7"
@@ -49,7 +49,7 @@ args:
   YAZI_VERSION: "26.9.1"
   YAZI_SHA256_X86_64: "9b9c39decccf8cb0ff53a7d637d38f8a79d93bbd0099f4ea9c619ef6bb392f5d"
   # renovate: datasource=github-releases depName=atuinsh/atuin extractVersion=^v(?<version>.+)$
-  ATUIN_VERSION: "18.25.1"
+  ATUIN_VERSION: "18.26.0"
   ATUIN_SHA256_X86_64: "f2bc97588d5aa91f49b992298544e13776df044cb4baf606875c7cc8444e9e00"
   # renovate: datasource=github-releases depName=tealdeer-rs/tealdeer extractVersion=^v(?<version>.+)$
   TEALDEER_VERSION: "1.9.1"
