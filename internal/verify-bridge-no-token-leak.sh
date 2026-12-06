@@ -26,7 +26,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-BRIDGE_DIR="${REPO_ROOT}/terraform-bridge"
+BRIDGE_DIR="${REPO_ROOT}/archive/terraform-bridge"
 
 IMAGE_NAME="terraform-bridge:leak-$(date +%s)"
 CONTAINER_NAME="terraform-bridge-leak-test"

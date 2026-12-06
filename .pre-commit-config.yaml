@@ -182,7 +182,7 @@ repos:
         entry: bash internal/verify-bridge-scaffold.sh
         language: system
         pass_filenames: false
-        files: ^terraform-bridge/.*$
+        files: ^archive/terraform-bridge/.*$
         require_serial: true
         stages: [manual]
       - id: verify-bridge-no-token-leak
@@ -191,7 +191,7 @@ repos:
         entry: bash internal/verify-bridge-no-token-leak.sh
         language: system
         pass_filenames: false
-        files: ^terraform-bridge/.*$
+        files: ^archive/terraform-bridge/.*$
         require_serial: true
         stages: [manual]
 
@@ -202,6 +202,6 @@ default_language_version:
 # Global settings
 fail_fast: false
 
-# terraform-bridge is deprecated: kept in the tree but not linted or verified.
-exclude: ^terraform-bridge/
+# archive/ holds deprecated add-ons (kept in the tree, not linted or verified).
+exclude: ^archive/
 minimum_pre_commit_version: "4.6.2"

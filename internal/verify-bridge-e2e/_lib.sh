@@ -25,7 +25,7 @@ TEST_ADDON_SLUG="local_test-addon"
 
 # Repo + testdata paths (Plan 02 captures here; Plan 01 only needs the dirs).
 REPO_ROOT="$(cd "${SCRIPT_DIR_LIB}/../.." && pwd)"
-TESTDATA_DIR="${REPO_ROOT}/terraform-bridge/internal/testdata"
+TESTDATA_DIR="${REPO_ROOT}/archive/terraform-bridge/internal/testdata"
 
 # Color helpers — verbatim from internal/verify-bridge-no-token-leak.sh.
 red()    { printf '\033[0;31m%s\033[0m\n' "$*"; }

@@ -477,11 +477,12 @@ parse_archs() {
 # Every config.yaml at depth 2 or 3 from the repo root. Depth 3 is required for
 # tools/test-addon/config.yaml — the same reasoning validate-versions.sh:83-88
 # records. The live HA `config/` directory is pruned, as is `.claude/`, which
-# holds full working-tree copies in agent worktrees. Sorted, so output order is
+# holds full working-tree copies in agent worktrees, and `archive/`, which holds
+# deprecated add-ons that are no longer published. Sorted, so output order is
 # stable run to run.
 discover_addons() {
     find . -mindepth 2 -maxdepth 3 \
-        \( -path './.git' -o -path './config' -o -path './node_modules' -o -path './.claude' \) -prune -o \
+        \( -path './.git' -o -path './config' -o -path './node_modules' -o -path './.claude' -o -path './archive/*' \) -prune -o \
         -type f -name config.yaml -print 2>/dev/null \
         | sed -E 's#^\./##; s#/config\.yaml$##' \
         | sort

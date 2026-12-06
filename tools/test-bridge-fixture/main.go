@@ -6,7 +6,7 @@
 //
 //	go run ./tools/test-bridge-fixture --port 18224 --repo-root ..
 //
-// The fixture reads terraform-bridge/build.yaml for the VERSION and serves
+// The fixture reads archive/terraform-bridge/build.yaml for the VERSION and serves
 // it on every GET /v1/version. Any other path returns 404.
 package main
 
@@ -23,10 +23,10 @@ import (
 
 func main() {
 	port := flag.Int("port", 18224, "port to listen on (127.0.0.1 only)")
-	repoRoot := flag.String("repo-root", "..", "path to the repo root containing terraform-bridge/build.yaml")
+	repoRoot := flag.String("repo-root", "..", "path to the repo root containing archive/terraform-bridge/build.yaml")
 	flag.Parse()
 
-	version, err := readVersion(filepath.Join(*repoRoot, "terraform-bridge", "build.yaml"))
+	version, err := readVersion(filepath.Join(*repoRoot, "archive", "terraform-bridge", "build.yaml"))
 	if err != nil {
 		log.Fatalf("test-bridge-fixture: %v", err)
 	}

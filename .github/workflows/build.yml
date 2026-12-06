@@ -38,7 +38,7 @@ on:
       - "!internal/**"
       - "!terraform-provider-homeassistant/**"
       - "!tools/**"
-      - "!terraform-bridge/**"
+      - "!archive/**"
   workflow_dispatch:
     inputs:
       addons:
