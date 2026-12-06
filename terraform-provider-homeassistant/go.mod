@@ -32,4 +32,4 @@ require (
 	terraform-bridge v0.0.0-00010101000000-000000000000
 )
 
-replace terraform-bridge => ../terraform-bridge
+replace terraform-bridge => ../archive/terraform-bridge
