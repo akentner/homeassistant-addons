@@ -719,13 +719,18 @@ FONT_FAMILY=$(bashio::config 'terminal_font_family')
 # the shells, written to the profile files or logged. State lives in /data/.ovis. Telemetry off. `server/index.ts` runs
 # directly (no supervisor, so no self-update); --no-env-file keeps Bun from loading a .env of the working directory.
 OVIS_TOKEN_VALUE=$(bashio::config 'ovis_token') || OVIS_TOKEN_VALUE=""
+OVIS_TOKEN_SOURCE="the add-on option ovis_token"
 if [[ -z "${OVIS_TOKEN_VALUE}" || "${OVIS_TOKEN_VALUE}" == "null" ]]; then
+    OVIS_TOKEN_SOURCE="/data/.ovis-token (read it with: cat /data/.ovis-token)"
     if [[ ! -s /data/.ovis-token ]]; then
         (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > /data/.ovis-token)
     fi
     OVIS_TOKEN_VALUE=$(cat /data/.ovis-token)
 fi
 mkdir -p /data/.ovis
+# Only the SOURCE of the token is logged, never its value.
+bashio::log.info "Ovis login: use the access token from ${OVIS_TOKEN_SOURCE}."
+bashio::log.info "Ovis login: enter it under 'Have an access token instead?'; the 'Pairing code' field is not needed."
 bashio::log.info "Starting Ovis on port 7317 (localhost, served at /services/)..."
 (
     cd /opt/ovis || exit 1
@@ -740,7 +745,7 @@ bashio::log.info "Starting Ovis on port 7317 (localhost, served at /services/)..
         sleep 5
     done
 ) &
-unset OVIS_TOKEN_VALUE
+unset OVIS_TOKEN_VALUE OVIS_TOKEN_SOURCE
 
 # Start ttyd — web terminal, bound to localhost (nginx proxies /terminal/)
 bashio::log.info "Starting web terminal on port 7681 (localhost)..."
