@@ -1,3 +1,36 @@
+This is a security release. Web push subscriptions now stop receiving messages as soon as read access to the topic is
+revoked, and only their own browser or user can change or delete them. It also fixes header injection in e-mail
+notifications and rate limits e-mail publishers by their own IP address. Upgrading is recommended, especially if you
+enable web push or e-mail.
+
+**Security:**
+
+- E-mail notifications: fill in the email template in a single pass, so a title like `{message}` can no longer pull the
+  message body (and any line breaks in it) into the email headers, and reject header values containing line breaks
+  ([GHSA-7xx5-g7x3-8c3r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-7xx5-g7x3-8c3r), thanks to
+  setiabudhi21 for reporting)
+- E-mail publishing: rate limit each sender by its own IP address instead of putting all senders into one shared visitor
+  (0.0.0.0) when `behind-proxy` is off, so one sender can no longer use up the e-mail publishing limits of everyone else
+  (thanks to Nikita Bakutov of [Sandboxer](https://sandboxer.ru) for reporting)
+- Web push: only the browser that created a web push subscription (proven by its secret `auth` key) or the user it
+  belongs to can change or delete it. Before, knowing the subscription's endpoint URL was enough to delete it or to
+  replace its keys and topics, silently stopping notifications to that browser. Web app tabs opened before the upgrade
+  need a reload before turning off notifications works there without being logged in
+  ([GHSA-c8r6-45rw-g75r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c8r6-45rw-g75r), thanks to
+  @leediay153 for reporting)
+- Web push: check read access to the topic again before every web push notification, so a subscription stops receiving
+  messages once access is revoked (ACL reset, topic reserved, account deleted). Before, it kept receiving them until it
+  expired, up to 60 days later. Access granted again resumes delivery without re-subscribing
+  ([GHSA-c7vj-j428-357f](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c7vj-j428-357f),
+  [GHSA-76j2-55xc-h6qr](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-76j2-55xc-h6qr),
+  [GHSA-xx95-qxxg-mxcp](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-xx95-qxxg-mxcp); thanks to
+  @xIllunight, @haxowl, @mega-wave-inc, Ugur Celik ([ucsurf](https://uc.surf)) and Dickson Wu of SEAL & CertiK for
+  reporting)
+
+**Bug fixes + maintenance:**
+
+- Update Go and web app dependencies
+
 This is a security release. It closes a gap in the web push endpoint check, which let anyone who can read a topic make
 the server send requests to hosts of their choosing, and adds an option to limit Firebase messages per visitor and
 topic. Upgrading is recommended if you enable web push.
