@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1.0
+
+- Load optional custom CSS and JavaScript from the Home Assistant share directory.
+
 ## 2.0.0.0
 
 - Replace the previous Docsify app with the Go Markdown Renderer.

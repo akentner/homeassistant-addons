@@ -40,3 +40,10 @@ option and the network mapping are required for an external publisher. The sideb
 port. See the renderer's `docs/publishing.md` for the publish API and CI workflow.
 
 This app currently supports directory and upload projects. Git sources and webhooks follow Phase 6.
+
+## Custom appearance and behavior
+
+Create `/share/markdown-renderer/custom.css` and, optionally, `/share/markdown-renderer/custom.js` to supplement the
+built-in stylesheet and scripts. Edit these files in Home Assistant and reload the page to see changes; no app restart
+or image build is needed. Either file may be absent. Custom JavaScript runs with the renderer page's browser privileges,
+so only trusted administrators should edit it. These files apply to every project and are separate from project data.
