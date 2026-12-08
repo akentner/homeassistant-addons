@@ -1,3 +1,29 @@
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.112.3
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.112.3
+
+5 PRs. 2 fixed. No action needed to upgrade
+
+### Changes
+
+- **Deployment:** Fixed 503 `no_db_connection` on keyed requests when the database URL uses `sslmode=verify-ca`, broken
+  since v1.112.0 (#56043, #56307)
+- **Deployment:** Fixed proxy fleets sharing one Postgres running out of connections while writing spend, broken since
+  v1.111.0 (#56621)
+
+---
+
+Backport #56302 · [Full changelog](https://github.com/BerriAI/litellm/compare/v1.112.2...v1.112.3)
+
 ## 1.112.2.2
 
 - The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
