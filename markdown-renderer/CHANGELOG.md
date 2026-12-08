@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2.0
+
+- Adopt the active Home Assistant theme in the sidebar, with live switching and fallbacks to the default theme.
+
 ## 2.0.1.0
 
 - Load optional custom CSS and JavaScript from the Home Assistant share directory.

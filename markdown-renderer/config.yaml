@@ -1,6 +1,6 @@
 name: "Markdown Renderer"
 description: "Render Markdown documentation in Home Assistant."
-version: "2.0.1.0"
+version: "2.0.2.0"
 homeassistant: "2026.7.1"
 slug: "markdown-renderer"
 init: false

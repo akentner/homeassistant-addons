@@ -41,6 +41,30 @@ port. See the renderer's `docs/publishing.md` for the publish API and CI workflo
 
 This app currently supports directory and upload projects. Git sources and webhooks follow Phase 6.
 
+## Theme adoption
+
+Inside the Home Assistant sidebar the docs follow the active Home Assistant theme, including a change of the theme while
+a page is open; no reload is needed. This works when the theme's colour values can be read and the resulting palette
+meets the renderer's contrast requirements. Colours are adopted for the page and card background, the text and muted
+text, borders, links, the accent, the selection and hover shades, and the code background (derived from the text colour
+when the theme does not set one). Fonts, the corner radius, and the alert, highlight, and scrim colours are not adopted;
+they stay the renderer's own.
+
+If the values are missing, cannot be read, or the resulting palette fails the contrast checks, the docs use their default
+theme instead, which follows the system colour scheme. A page opened directly in a browser tab, outside Home Assistant,
+has no Home Assistant theme to read and always shows the default theme.
+
+The theme button in the page header cycles `Theme: system`, `Theme: light` and `Theme: dark`. Choosing light or dark
+overrides Home Assistant and is remembered in the browser; if the browser blocks storage, the choice lasts only until the
+page is reloaded. The automatic state shows Home Assistant's colours, and the button still reads `Theme: system`. The next
+click after `Theme: dark` returns to the automatic state without a reload.
+
+To force a colour regardless of the Home Assistant theme, add a rule with the important flag on a colour token to
+`custom.css`; it wins over the adopted value. It is kept only while the resulting colours still pass the contrast checks,
+otherwise the docs fall back to their default theme.
+
+The Home Assistant Companion apps have not been verified yet.
+
 ## Custom appearance and behavior
 
 Create `/share/markdown-renderer/custom.css` and, optionally, `/share/markdown-renderer/custom.js` to supplement the
