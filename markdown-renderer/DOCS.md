@@ -50,18 +50,18 @@ text, borders, links, the accent, the selection and hover shades, and the code b
 when the theme does not set one). Fonts, the corner radius, and the alert, highlight, and scrim colours are not adopted;
 they stay the renderer's own.
 
-If the values are missing, cannot be read, or the resulting palette fails the contrast checks, the docs use their default
-theme instead, which follows the system colour scheme. A page opened directly in a browser tab, outside Home Assistant,
-has no Home Assistant theme to read and always shows the default theme.
+If the values are missing, cannot be read, or the resulting palette fails the contrast checks, the docs use their
+default theme instead, which follows the system colour scheme. A page opened directly in a browser tab, outside Home
+Assistant, has no Home Assistant theme to read and always shows the default theme.
 
 The theme button in the page header cycles `Theme: system`, `Theme: light` and `Theme: dark`. Choosing light or dark
-overrides Home Assistant and is remembered in the browser; if the browser blocks storage, the choice lasts only until the
-page is reloaded. The automatic state shows Home Assistant's colours, and the button still reads `Theme: system`. The next
-click after `Theme: dark` returns to the automatic state without a reload.
+overrides Home Assistant and is remembered in the browser; if the browser blocks storage, the choice lasts only until
+the page is reloaded. The automatic state shows Home Assistant's colours, and the button still reads `Theme: system`.
+The next click after `Theme: dark` returns to the automatic state without a reload.
 
 To force a colour regardless of the Home Assistant theme, add a rule with the important flag on a colour token to
-`custom.css`; it wins over the adopted value. It is kept only while the resulting colours still pass the contrast checks,
-otherwise the docs fall back to their default theme.
+`custom.css`; it wins over the adopted value. It is kept only while the resulting colours still pass the contrast
+checks, otherwise the docs fall back to their default theme.
 
 The Home Assistant Companion apps have not been verified yet.
 
