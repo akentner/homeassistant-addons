@@ -1,4 +1,5 @@
-ARG MDR_IMAGE=ghcr.io/akentner/markdown-renderer-ha:0.1.0
+ARG VERSION
+ARG MDR_IMAGE=ghcr.io/akentner/markdown-renderer-ha:${VERSION}
 ARG BUILD_FROM
 FROM ${MDR_IMAGE} AS renderer
 FROM ${BUILD_FROM}
