@@ -102,6 +102,9 @@ the shells (or to the hc core and its terminals), written to the profile files o
 login": nginx reaches Ovis as a local client, and Ovis lets a local client in without a login when no token is set,
 which would open it to every container that can reach port 8099 (see the note under [Web UI](#web-ui)).
 
+The Ovis login first shows a **Pairing code** field. That is not the token and is not needed: enter the token under
+**Have an access token instead?**. The add-on log names the token source at startup (never its value).
+
 ### `zigbee2mqtt`
 
 Dedicated integration for the [zigbee2mqtt MCP server](https://github.com/akentner/mcp2zigbee2mqtt). When enabled, the
@@ -540,7 +543,8 @@ the shared hc core with a chat-style view, in addition to the web terminal (`/te
 the herdr web service of earlier versions (`herdr_web_password` is gone, see [`ovis_token`](#ovis_token)).
 
 - **Sign in** with the token from [`ovis_token`](#ovis_token) (or `/data/.ovis-token`). The login asks for it once per
-  browser; it is kept in a session cookie scoped to the ingress path.
+  browser; it is kept in a session cookie scoped to the ingress path. Enter it under **Have an access token instead?**;
+  the **Pairing code** field shown first is not the token and is not needed. The add-on log repeats this hint.
 - **How it runs:** Ovis listens on `127.0.0.1:7317` only; nginx serves it at `<ingress>/services/` and strips that
   prefix. It runs with `OVIS_RUNTIME=herdr-core`, `OVIS_HC_BIN=/usr/local/bin/hc`, state in `/data/.ovis` (persistent,
   included in backups) and `OVIS_TELEMETRY=0`. It starts after the hc core and is restarted by `run.sh` if it exits.

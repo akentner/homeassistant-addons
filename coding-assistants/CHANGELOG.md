@@ -7,6 +7,14 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3.21] - 2026-12-07
+
+### Added
+
+- The add-on log now says where the Ovis login token comes from (option `ovis_token` or `/data/.ovis-token`) and that it
+  goes under "Have an access token instead?"; the "Pairing code" field is not needed. The token value is never logged.
+  The same hint is in `DOCS.md`.
+
 ## [1.3.3.20] - 2026-12-06
 
 ### Changed
