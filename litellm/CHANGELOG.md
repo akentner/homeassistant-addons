@@ -4,6 +4,39 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.113.1
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.113.1
+
+7 PRs. 4 fixed, 1 changed, 1 improved. No action needed to upgrade
+
+### Changes
+
+- **AWS Bedrock:** Fixed `/v1/messages` failing for up to a minute when container credentials are close to expiry,
+  broken since v1.111.0 (#56283)
+- **Cost tracking and pricing:** Fixed `/v1/messages` retries and fallbacks being billed at the price of the wrong
+  deployment, broken since v1.113.0 (#57490)
+- **Logging and observability:** Fixed OTel v2 exporting no server span when the proxy runs under `ddtrace-run`, broken
+  since v1.108.0 (#54016)
+- **Keys, teams and auth:** Fixed 403 on every delegated managed agent call when role-based access control is on
+  (#57293)
+- **Performance:** Improved Docker image startup by shipping precompiled Python bytecode (#57613)
+- **Other:** Changed the blocked URL message to name the `user_url_allowed_hosts` setting that takes precedence (#57253)
+
+---
+
+Backport #57316 · Backport #57334 · Backport #57496 · Backport #57547 · Backport #57592 ·
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.113.0...v1.113.1)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.113.0
 ```
 
