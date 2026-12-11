@@ -5,7 +5,7 @@ FROM $BUILD_FROM
 # to pin to Node 24.x via NodeSource (Bookworm's main repo only ships Node 18).
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    bash \
+    bash bubblewrap \
     openssh-server openssh-client \
     nginx \
     curl wget git jq make \

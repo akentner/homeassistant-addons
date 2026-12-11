@@ -7,6 +7,14 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3.22] - 2026-12-08
+
+### Added
+
+- The system package `bubblewrap` (`bwrap`) is now part of the image. Codex prefers a `bwrap` in `PATH`, so it now uses
+  this one and falls back to its bundled copy under `/opt/codex/codex-resources/bwrap`; the Codex install and its pins
+  are unchanged.
+
 ## [1.3.3.21] - 2026-12-07
 
 ### Added

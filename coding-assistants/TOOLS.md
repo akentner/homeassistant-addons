@@ -35,6 +35,7 @@ Persistent storage is at `/data`.
 - `eza` — modern `ls` replacement
 - `fx` — interactive JSON viewer/processor
 - `btop` — resource monitor
+- `bwrap` (bubblewrap) — unprivileged sandbox for running commands with restricted filesystem/namespace access
 - `ncdu` — interactive disk usage navigator
 - `atuin` — shell history with TUI search (`Ctrl-r`)
 

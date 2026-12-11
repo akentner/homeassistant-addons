@@ -450,9 +450,11 @@ overwriting files.
   `/data/.codex/config.toml` on every start as `[mcp_servers.NAME]` tables (`http` entries as `url`, others as
   `command`/`args`/`env`). Only tables that do not exist yet are appended: your own entries and settings win and the
   rest of the file stays untouched. If the file cannot be parsed, it is left as is and a warning is logged.
-- **Sandbox:** bundled bubblewrap is included, but container restrictions can still prevent its mount operations. If it
-  fails, run `codex --sandbox danger-full-access` or set `sandbox_mode = "danger-full-access"` in
-  `~/.codex/config.toml`. The add-on writes no Codex sandbox or approval defaults.
+- **Sandbox:** the image ships the system package `bubblewrap` (`/usr/bin/bwrap`). Codex prefers a `bwrap` found in
+  `PATH` and falls back to its bundled copy (`/opt/codex/codex-resources/bwrap`). Container restrictions can still
+  prevent the namespace and mount operations of either one. If the sandbox fails, run
+  `codex --sandbox danger-full-access` or set `sandbox_mode = "danger-full-access"` in `~/.codex/config.toml`. The
+  add-on writes no Codex sandbox or approval defaults.
 
 ### Updating Codex
 
