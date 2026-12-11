@@ -4,6 +4,30 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.113.2
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.113.2
+
+2 PRs. 1 fixed. No action needed to upgrade
+
+### Changes
+
+- **Other providers:** Fixed Fireworks router spend logs: they now show the served model, not `auto`, and the cost
+  Fireworks reports (#57642)
+
+---
+
+Backport #57861 · [Full changelog](https://github.com/BerriAI/litellm/compare/v1.113.1...v1.113.2)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.113.1
 ```
 
