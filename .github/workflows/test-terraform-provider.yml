@@ -1,14 +1,11 @@
 name: Test terraform-provider-homeassistant
 
+# Runs manually only since terraform-bridge was deprecated; re-add the push trigger to resume.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "terraform-provider-homeassistant/**"
-    tags:
-      - "terraform-provider-homeassistant/v*"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -23,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@v7

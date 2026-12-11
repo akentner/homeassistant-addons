@@ -95,7 +95,7 @@ validate_addon() {
 # unify them.
 ADDON_DIRS=()
 mapfile -t ADDON_DIRS < <(find . -mindepth 1 -maxdepth 2 -type d \
-    \( -name .git -o -name node_modules \) -prune -o \
+    \( -name .git -o -name node_modules -o -name archive \) -prune -o \
     -type d -print 2>/dev/null \
     | while read -r dir; do
         if [[ -f "$dir/config.yaml" ]] && [[ -f "$dir/build.yaml" ]]; then
@@ -122,7 +122,7 @@ done
 # When both build.yaml files exist, their VERSION fields must match
 # exactly. The check is conditional on both existing (pre-Phase-9
 # repositories that migrate forward without the Provider don't fail).
-BRIDGE_BUILD="terraform-bridge/build.yaml"
+BRIDGE_BUILD="archive/terraform-bridge/build.yaml"
 PROVIDER_BUILD="terraform-provider-homeassistant/build.yaml"
 if [[ -f "$BRIDGE_BUILD" ]] && [[ -f "$PROVIDER_BUILD" ]]; then
     # Whitespace-tolerant (Wave 1 fix for BRIDGE_VERSION/CHROMIUM_VERSION prefix
