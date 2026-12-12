@@ -4,6 +4,56 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.113.3
+```
+
+Same command for `docker.io/litellm/litellm`
+
+## What's new in 1.113.3
+
+23 PRs. 1 added, 4 fixed, 2 changed, 3 improved. 3 need action
+
+### Action required
+
+- **Deployment:** Upgrade pip installs with `pip install 'litellm[proxy]==1.113.3'` so `meteorjson` installs, or the
+  proxy fails to start (#57958)
+- **AWS Bedrock:** Grant the IAM role `bedrock-websearch:InvokeSearch`, or clients that send `web_search` by default,
+  such as Codex, get a 403 from Bedrock (#58019)
+- **Cost tracking and pricing:** With `use_spend_logs_ledger: false`, spend already queued in the ledger is no longer
+  applied to totals until you turn it back on (#58203) <sup>Also in
+  [1.112.5](https://github.com/BerriAI/litellm/releases/tag/v1.112.5)</sup>
+
+### Changes
+
+- **AWS Bedrock:** Fixed the Bedrock Runtime Responses API dropping the `web_search` tool for OpenAI GPT models (#58019)
+- **Messages API:** Fixed `/v1/messages` streams billing only output tokens when the final usage sends input and cache
+  counts as null or 0, broken since v1.113.0 (#57279)
+- **MCP:** Improved `tools/list` speed, which added up to about a second per listing with many servers and tools
+  (#56880) <sup>Also in [1.112.4](https://github.com/BerriAI/litellm/releases/tag/v1.112.4)</sup>
+- **Cost tracking and pricing:** Fixed key, team and user spend falling behind when a large backlog of spend deliveries
+  waits on retry, broken since v1.111.0 (#54530, #55601, #56057, #56232) <sup>Also in
+  [1.112.5](https://github.com/BerriAI/litellm/releases/tag/v1.112.5)</sup>
+- **Cost tracking and pricing:** Changed `use_spend_logs_ledger: false` to also stop the delivery drain, retry scan and
+  cleanup (#58203) <sup>Also in [1.112.5](https://github.com/BerriAI/litellm/releases/tag/v1.112.5)</sup>
+- **Deployment:** Added `LITELLM_FIPS_MODE` to turn on `fips_mode` before the config loads, and botocore now signs in
+  the FIPS provider (#57378)
+- **Deployment:** Fixed session affinity and `prompt_cache_alerts` failing on the FIPS image (#57098, #57099, #57692)
+- **Deployment:** Changed the `proxy` extra to install `meteorjson` in place of `orjson` (#57958)
+- **Deployment:** Improved `fips_mode` so JWT, AWS SigV4, Redis TLS key and MCP token crypto run inside the FIPS module
+  (#50875, #54422, #54429, #55972, #56918, #57376, #57979)
+- **Performance:** Improved FIPS image cold starts by shipping precompiled Python bytecode (#58217)
+
+---
+
+Backport #57550 · Backport #57984 · Backport #58177 · Backport #58193 · Backport #58215 · Backport #58216 ·
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.113.2...v1.113.3)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.113.2
 ```
 
