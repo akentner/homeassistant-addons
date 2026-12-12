@@ -221,8 +221,8 @@ RUN curl -fsSL \
     && rm /tmp/yazi.zip
 
 # atuin — shell history with TUI search; glibc release requires GLIBC_2.39 (Bookworm has 2.36), use musl build
-ARG ATUIN_VERSION=18.26.0
-ARG ATUIN_SHA256_X86_64=3a5dfc6c8d627c3e21721c68f4705c6c50c579b6df5ca7c833d22b72a0e41c1f
+ARG ATUIN_VERSION=18.28.0
+ARG ATUIN_SHA256_X86_64=f497f5c9af88c45f2015683330d292939ede572283f86b11bf97102d221e0119
 RUN mkdir -p /tmp/atuin \
     && curl -fsSL \
         "https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/atuin-x86_64-unknown-linux-musl.tar.gz" \
