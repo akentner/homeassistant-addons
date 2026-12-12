@@ -6,7 +6,7 @@ build_from:
 
 args:
   VERSION: "1.3.3"
-  CODEX_VERSION: "0.174.0"
+  CODEX_VERSION: "0.177.3"
   CODEX_SHA256_X86_64: "c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013"
   CODEX_SHA256_AARCH64: "9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a"
   # Pinned release tools: the Dockerfile ARG defaults are mirrored 1:1. Renovate bumps *_VERSION (annotations below);

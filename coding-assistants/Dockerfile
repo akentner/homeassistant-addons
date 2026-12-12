@@ -326,7 +326,7 @@ RUN npm install -g fx mcp-server-mysql \
 # rust-v<version>.
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
-ARG CODEX_VERSION=0.174.0
+ARG CODEX_VERSION=0.177.3
 ARG CODEX_SHA256_X86_64=c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013
 ARG CODEX_SHA256_AARCH64=9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a
 RUN ARCH=$(uname -m) \
