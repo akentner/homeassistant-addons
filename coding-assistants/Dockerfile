@@ -100,8 +100,8 @@ RUN curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION
 # hc-tui — terminal UI for herdr-core (spaces, tabs, panes); the entry point of the web terminal and of SSH logins
 # (via coding-assistants-attach). Static musl release binary, Apache-2.0. The digest is the GitHub release asset digest
 # of tag v<version> (also listed in the release's sha256sums.txt).
-ARG HC_TUI_VERSION=0.1.27
-ARG HC_TUI_SHA256_X86_64=673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9
+ARG HC_TUI_VERSION=0.1.32
+ARG HC_TUI_SHA256_X86_64=205d708b3a0805f22cd1c9298f2e1274ba7d2be4b4f55eaff5c02641cb9f8bf5
 RUN mkdir -p /tmp/hc-tui /usr/share/doc/hc-tui \
     && curl -fsSL \
         "https://github.com/followcat/hc-tui/releases/download/v${HC_TUI_VERSION}/hc-tui-${HC_TUI_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
