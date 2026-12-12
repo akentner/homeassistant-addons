@@ -46,8 +46,8 @@ args:
   YAZI_VERSION: "26.9.1"
   YAZI_SHA256_X86_64: "9b9c39decccf8cb0ff53a7d637d38f8a79d93bbd0099f4ea9c619ef6bb392f5d"
   # renovate: datasource=github-releases depName=atuinsh/atuin extractVersion=^v(?<version>.+)$
-  ATUIN_VERSION: "18.26.0"
-  ATUIN_SHA256_X86_64: "3a5dfc6c8d627c3e21721c68f4705c6c50c579b6df5ca7c833d22b72a0e41c1f"
+  ATUIN_VERSION: "18.28.0"
+  ATUIN_SHA256_X86_64: "f497f5c9af88c45f2015683330d292939ede572283f86b11bf97102d221e0119"
   # renovate: datasource=github-releases depName=tealdeer-rs/tealdeer extractVersion=^v(?<version>.+)$
   TEALDEER_VERSION: "1.9.1"
   TEALDEER_SHA256_X86_64: "5a9c3f0691b9cf375ee5c99de802885f3d50498cf686a539e2ddda028eb6b4f6"

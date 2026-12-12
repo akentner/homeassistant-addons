@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3.23] - 2026-12-12
+
+### Changed
+
+- atuin 18.26.0 → 18.28.0 (SHA256 pin refreshed).
+
 ## [1.3.3.22] - 2026-12-08
 
 ### Added
