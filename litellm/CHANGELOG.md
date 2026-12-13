@@ -4,6 +4,33 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.113.4
+```
+
+Same command for `docker.io/litellm/litellm`
+
+## What's new in 1.113.4
+
+6 PRs. 2 changed, 1 improved. No action needed to upgrade
+
+### Changes
+
+- **Cost tracking and pricing:** Changed spend ledger delivery to run on one pod at once, and
+  `LITELLM_ACCOUNTING_DELIVERY_ENABLED=false` opts out a pod (#58028, #58244)
+- **Deployment:** Changed `fips_mode` to follow the build, so the FIPS image always runs it and the `fips_mode` settings
+  are ignored (#58287)
+- **Deployment:** Improved the FIPS image so session and MCP state tokens are sealed inside the FIPS module (#58189)
+
+---
+
+Backport #58252 · Backport #58374 · [Full changelog](https://github.com/BerriAI/litellm/compare/v1.113.3...v1.113.4)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.113.3
 ```
 
