@@ -4,6 +4,704 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.114.0
+```
+
+Same command for the `docker.io/litellm/litellm` image
+
+## What's new in 1.114.0
+
+661 PRs. 84 added, 271 fixed, 44 changed, 23 improved, 2 removed. 9 need action
+
+### Action required
+
+- **Cost tracking and pricing:** Call the previous model by its own name if `gpt-sol-latest` or `gpt-astra-latest` must
+  keep its old version (#56158)
+- **Messages API:** Set a default effort to keep `medium`, since adaptive thinking with no effort now uses `high` and
+  bills more output (#55707)
+- **Routing and fallbacks:** Set key, team and JWT access, limits and budgets on the versioned model instead of its
+  `latest` alias (#55226, #55762)
+- **Keys, teams and auth:** Add `/fal_ai` to `allowed_passthrough_routes` on keys or teams that use it (#56050)
+- **Keys, teams and auth:** Add an enterprise license or stop sending `model_max_budget` to `/user/update`,
+  `/user/bulk_update` and `/customer/new` (#56058)
+- **Anthropic:** Set `drop_params` on Opus 5.5, Fable and Mythos deployments if clients send `reasoning_effort: none`
+  (#55848)
+- **Azure:** Remove unsupported reasoning `mode` values from Azure requests or set `drop_params` (#56418)
+- **Deployment:** Upgrade pip installs with `pip install 'litellm[proxy]==1.114.0'` so `meteorjson` installs, or the
+  proxy fails to start (#57948)
+- **Cost tracking and pricing:** Set `use_spend_logs_ledger: true` to keep every request on the SpendLogs ledger
+  (#58604) <sup>Also in [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7)</sup>
+
+### Highlights
+
+- **Cost tracking and pricing:** Added reconciliation of recorded spend against provider bills for OpenAI, Bedrock,
+  Azure and Vertex AI (#55259)
+- **Other providers:** Added Lyceum as a built-in OpenAI-compatible provider with cost logging (#55796)
+- **Routing and fallbacks:** Added `stream_ttft_timeout` to bound time to first streamed output and trigger fallbacks
+  (#55735)
+- **Routing and fallbacks:** Fixed fallbacks not being tried for requests that use a `model_group_alias` (#55818)
+- **Agents:** Added Okta application bindings to the dashboard agent detail view (#53606, #53607, #53609, #53613,
+  #53615)
+- **Performance:** Fixed proxy pods exhausting Postgres connections by draining spend deliveries all at once, broken
+  since v1.111.0 (#56511)
+- **Performance:** Fixed memory growth from legacy loggers collecting a finalizer on every request (#58121)
+- **Other:** Fixed `Bad file descriptor` 500 `Connection error` on healthy requests under timeout load by requiring
+  uvloop 0.23.0 (#54887)
+- **Logging and observability:** Fixed Langfuse OTel v2 root observations logging raw prompts and replies despite
+  redaction and `mask_input`, broken since v1.101.0 (#55716)
+- **Keys, teams and auth:** Fixed the cached master key carrying one end user's budget and rate limits to later end
+  users (#56015)
+
+### All changes
+
+<details><summary><b>OpenAI</b> (3)</summary>
+
+- Fixed 400 on `/v1/chat/completions` for reasoning-only assistant messages sent with no `content` (#55539, #55615)
+- Fixed `gpt-6-cyber` cache writes above 272K input tokens being billed at the short context rate (#55847)
+- Fixed OpenAI wildcard model discovery ignoring `check_provider_endpoint`, gateway subpaths and `OPENAI_BASE_URL`
+  (#55863)
+
+</details>
+
+<details><summary><b>Azure</b> (7)</summary>
+
+- Fixed 400 for `reasoning_effort: none` on `azure/gpt-6.1-terra` (#55750)
+- Fixed 500 on Azure file and fine-tuning calls that use config Entra ID credentials (#55908)
+- Fixed `azure_ai` deprecation dates for `DeepSeek-V4-Flash-0731` and four Cohere rows (#56098)
+- Fixed by-id response calls on Azure AI Claude returning an id format error instead of a not supported error, broken
+  since v1.103.2 (#56146)
+- Fixed Azure MAI image edits returning 400 when the request sends `n=1` (#56148)
+- Changed Azure chat to prefer deployment Entra credentials over ambient keys, with API key optional for Foundry
+  (#55821)
+- Changed Azure chat to refuse unsupported reasoning `mode` objects unless `drop_params` drops them (#56418)
+
+</details>
+
+<details><summary><b>Anthropic</b> (8)</summary>
+
+- Fixed spend being charged for Anthropic refusals that Anthropic does not bill (#54722)
+- Fixed silent removal of unpaired advisor blocks under `drop_params` and slower history stripping (#55260)
+- Fixed `drop_params` not stripping per-message `output_config.effort` on Claude models that reject it (#55803)
+- Fixed `reasoning_effort` none not disabling thinking on Claude 5 models that think by default (#55848)
+- Fixed `reasoning_effort` `xhigh` being rejected on Claude 5+ models newer than the cost map (#55880)
+- Fixed Anthropic 400 when `thinking` is dropped but `clear_thinking_20251015` is kept (#55928)
+- Fixed refusals from pass-through hosts other than `api.anthropic.com` being logged at $0 (#55941)
+- Changed `claude-opus-4-8` to drop `speed=fast` with `drop_params` since Anthropic removed fast mode (#55288)
+
+</details>
+
+<details><summary><b>AWS Bedrock</b> (21)</summary>
+
+- Added Amazon Ergo-1.0 on Bedrock to the cost map for global and us inference profiles (#55517)
+- Added Bedrock Daybreak Blue GPT-6 Sol and Luna to the cost map (#55551)
+- Added Bedrock `openai.gpt-6-cyber` with pricing for us, global and Mantle rows (#55594)
+- Added a warning when a Bedrock application inference profile ARN has no `base_model` and logs $0 spend (#55634)
+- Fixed Bedrock refusing unsupported `service_tier` values even when `drop_params` is set (#48860)
+- Fixed under-billed spend on interrupted Bedrock `/v1/chat/completions` streams (#54542)
+- Fixed S3 Vectors knowledge base hits sharing one filename, and `file_id` is now the file uri (#54575)
+- Fixed Bedrock GovCloud prices for `gpt-5.6-luna`, `gpt-5.6-terra` and `gpt-5.4` to match AWS model cards (#55326)
+- Fixed 400 from Bedrock Converse when sending `extra_body` (#55398)
+- Fixed Bedrock Converse stripping `null` values from tool schemas on chat, Responses and `/v1/messages`, broken since
+  v1.80.10 (#55598)
+- Fixed `/v1/messages` stripping `cache_control` for Bedrock Nova models (#55813)
+- Fixed native Llama streams losing token counts and reporting the wrong finish reason (#55890)
+- Fixed `bedrock/openai/<model>` streaming returning empty deltas and zero usage (#56149)
+- Fixed get, cancel and delete of stored Responses on Bedrock Runtime and Mantle (#56150)
+- Fixed Bedrock `/v1/messages` failing for up to a minute when container credentials are refetched before expiry, broken
+  since v1.111.0 (#56283) <sup>Also in [1.113.1](https://github.com/BerriAI/litellm/releases/tag/v1.113.1)</sup>
+- Fixed Bedrock flex and priority tier requests billing at the standard rate for 117 models (#56374)
+- Fixed token counts on `bedrock/mantle/` models sending a failing request first and 404 or 400 on Mantle deployments
+  (#56414)
+- Fixed 400 `missing field messages` on Bedrock Invoke for Qwen3 and newer Mistral models (#56664)
+- Fixed `bedrock/invoke` Mistral Large 2407 and Pixtral Large streams returning no text or usage (#56670)
+- Changed GovCloud Opus 5 and Opus 4.8 profiles to use native structured output for `json_schema` requests (#55864)
+- Improved the thinking 400 for an inference profile ARN without `base_model` to name `base_model` (#53487)
+
+</details>
+
+<details><summary><b>Vertex AI and Gemini</b> (29)</summary>
+
+- Added cost tracking for `gemini/gemini-4-live` and `gemini/gemini-4-live-translate` (#55746)
+- Added cost tracking for `vertex_ai/deepseek-ai/deepseek-v4.1-flash-1017-maas` (#55747)
+- Added `usage.cost` to completed Google Interactions status reads on `GET /v1beta/interactions/{id}` (#56090)
+- Added word timestamps, speakers and duration for `vertex_ai/gemini-3.5-transcribe` (#56147)
+- Fixed Vertex `gemini-3.5-transcribe-live` realtime sessions closing with 1007 on audio-first clients (#54657)
+- Fixed `/v1/messages` with `cache_control` failing on Gemini 4 because LiteLLM tried to create a cache (#54999)
+  <sup>Also in [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed streamed Vertex and Gemini Interactions pass-through calls logging 0 tokens and $0 spend (#55217)
+- Fixed `/model_group/info` returning null `supported_reasoning_efforts` for Gemini 2.5 and 3.x models (#55246)
+- Fixed Gemini audio and video slice fields being dropped on chat completions and Responses calls (#55283)
+- Fixed Discovery Engine rank pass-through calls recording zero spend (#55284)
+- Fixed Vertex Gemini batch rows failing on `json_schema` `anyOf` branches with different keys (#55294)
+- Fixed background Interactions pass-through calls logging $0 by billing them to the key that created them (#55311)
+- Fixed failed Vertex batches returning `errors: null` instead of the job error (#55340)
+- Fixed Gemini image generation rejecting native `b64_json` and returning null image render settings (#55388)
+- Fixed Vertex `responseId` missing from streamed `/v1/messages` and `:streamGenerateContent` request logs (#55577)
+- Fixed Vertex pass-through Lyria music calls logging $0 spend (#55825)
+- Fixed `KeyError: 'args'` on Vertex Gemini streams with `streamFunctionCallArguments` (#55886)
+- Fixed `max_output_tokens` on Vertex `deepseek-v4.1-flash` MaaS rows being higher than Vertex accepts (#56042)
+- Fixed interaction poll requests sending Gemini or Vertex credentials to hosts other than the provider's own (#56049)
+- Fixed `500 APIConnectionError: 'choices'` when a Vertex MaaS model answers HTTP 200 with an error body (#56093)
+- Fixed `enable_pre_call_checks` rejecting valid Gemini tool conversations over `tool_call_id` thought signatures
+  (#56178)
+- Fixed `gemini-omni-1.1-flash` video output being overbilled by about 45%, now priced at Omni 1.2 rates (#56179)
+- Fixed native Vertex Live transcription not being billed when Vertex omits usage (#56315)
+- Fixed text input tokens on `vertex_ai/gemini-3.5-transcribe` being billed at $0 (#56330)
+- Fixed Vertex Claude `/v1/messages` follow-up turns re-billing prompt cache writes (#56544)
+- Fixed `/v1/audio/speech` ignoring `instructions` for Gemini TTS models (#56592)
+- Changed `gemini/gemini-4-argon` and `gemini/gemini-4-carbon` to the December 2026 prices, double the earlier rates
+  (#55276, #55357, #55358)
+- Improved Vertex batch upload errors to list every key and nesting level BigQuery cannot load (#55319)
+- Removed Imagen image generation support, since Google has retired the models (#55892)
+
+</details>
+
+<details><summary><b>Other providers</b> (45)</summary>
+
+- Added forwarding of Copilot-supported `anthropic-beta` headers to `github_copilot` on `/v1/messages` (#54099)
+- Added Fireworks Inkling 2 Mini pricing so requests are no longer logged at $0 spend (#55170)
+- Added Fal `bytedance/seed-audio-1.5/video-translation` pricing at $0.90 per minute of video (#55206)
+- Added Replicate `prunaai/p-video-2-pro-lipsync` pricing (#55354)
+- Added `reasoning_content` support for SAP messages (#55404)
+- Added Gnani Timbre text to speech models `gnani/timbre-v3.0` and `gnani/timbre-v2.5` on `/v1/audio/speech` (#55586)
+- Added structured output support flag for `huawei_maas/deepseek-v4.1-flash-1017` (#55620)
+- Added Lyceum as a built-in OpenAI-compatible provider with cost logging (#55796)
+- Added Mistral `mistral/zai-glm-5-4` pricing so spend is tracked and `reasoning_effort` is accepted (#55797)
+- Added Runway `runwayml/eleven_v4_turbo` text to speech pricing (#55808)
+- Added mode, limits and capability flags for `nvidia_nim/thinkingmachines/inkling-2-small` (#55859)
+- Added `together_ai/stepfun-ai/Step-5` pricing and exact `together_ai/tencent/Hy4` prices (#55860)
+- Added Zoom Scribe speech-to-text on `/v1/audio/transcriptions` (#55885)
+- Added `/fal_ai` pricing for Tripo, Meshy and Hunyuan 3D models from fal's billable units (#55888)
+- Added Seltz as a search provider for `search()` and `search_tools` (#55925)
+- Added Fal FLUX 3.1 Image and FLUX 3.1 Image Fast pricing (#56080)
+- Added Cloudflare Workers AI image generation on `/v1/images/generations` (#56145)
+- Fixed ElevenLabs transcription failing with 400 when sending `keyterms` or other list params (#53374)
+- Fixed 400 on per-user GitHub Copilot models in responses mode through the Responses bridge (#54093) <sup>Also in
+  [1.108.27](https://github.com/BerriAI/litellm/releases/tag/v1.108.27)</sup>
+- Fixed GitHub Copilot ignoring system instructions sent as text blocks by sending text-only ones as one string (#54094)
+- Fixed GitHub Copilot prompt cache read and write counts missing from usage (#54096)
+- Fixed GitHub Copilot Chat rejecting the Artifact tool's Unicode regex patterns (#54103)
+- Fixed Cohere v2 chat returning 422 on tools with `strict` and on replayed tool call `index` (#55254)
+- Fixed Baseten `baseten-bison-latest` input limit, now 135168 tokens instead of 32768 (#55267)
+- Fixed Perplexity agent models rejecting chat tools and `web_search_options` with 400 (#55310)
+- Fixed `runwayml/kling_4` pricing to the list rate now that the Runway promo has ended (#55355)
+- Fixed `hosted_vllm` rerank requests always costing $0 (#55433)
+- Fixed 404 on OpenRouter image-only models for image generation and image edit (#55627)
+- Fixed `github_copilot` token limits reporting 200k when Copilot accepts about 1M (#55765)
+- Fixed replaying Ollama tool calls with glued JSON arguments failing with 500 or 400 (#55781)
+- Fixed Perplexity 400 on assistant messages with empty `content` (#55841)
+- Fixed `databricks/system.ai.kimi-k3` being tracked at $0 by adding its prices (#55861)
+- Fixed 500 on async `stream: true` calls to `aiohttp_openai/` models, broken since v1.57.2 (#55876)
+- Fixed Mistral `model_length` stops returning `finish_reason` `stop` instead of `length` (#55998)
+- Fixed DeepInfra rerank requests with a token price recording $0 spend (#56115)
+- Fixed Baseten `GLM-5.4` cached input price to $0.18 per 1M tokens (#56199)
+- Fixed Moonshot Kimi K3 `tool_choice` so named and `required` choices force a tool call (#56335)
+- Fixed GitHub Copilot shared login stalling every request on a worker when GitHub is slow, broken since v1.110.0
+  (#56338)
+- Fixed `/mistral` pass-through dropping client `metadata` on chat completions (#56520)
+- Fixed hosted vLLM per-request `metrics` missing from the final streamed usage chunk (#56535)
+- Fixed streamed Snowflake chat models reporting estimated tokens instead of the usage Snowflake returns (#56541)
+- Fixed retired ai& DeepSeek V4 Pro and Qwen3.6 27B models missing from `/model/deprecations` (#56600)
+- Fixed Fireworks router spend logs: they now show the served model, not `auto`, and the cost Fireworks reports (#57642)
+  <sup>Also in [1.113.2](https://github.com/BerriAI/litellm/releases/tag/v1.113.2)</sup>
+- Changed Together cost map entries for five models now served only on dedicated endpoints (#54618)
+- Changed W&B `DeepSeek-V4.1-Flash` output price to $0.59 per 1M tokens (#56129)
+
+</details>
+
+<details><summary><b>Chat completions</b> (8)</summary>
+
+- Added a warning log when `drop_params: true` drops unsupported params (#55906)
+- Fixed 500 on unknown chat content part types or wrong-typed completions `prompt`, which now return 400 (#55003)
+- Fixed 500 on `/v1/completions` with `response_format` or `tools` for vLLM and Azure text models (#55158)
+- Fixed 422 from strict Responses backends when a chat tool result is a plain string (#55224)
+- Fixed JSON integers beyond 64 bits being rounded in request bodies, so the exact digits reach the provider (#55400)
+- Fixed 500 on a non-list `messages` or `input`, which now returns 400 naming the field (#56180)
+- Changed flat backend error bodies to relay a plain `error.message`, `error.param` and the backend's own `type`
+  (#55166)
+- Changed opencode requests to default `drop_params` on instead of returning a 400 (#55912)
+
+</details>
+
+<details><summary><b>Responses API</b> (17)</summary>
+
+- Fixed `/v1/responses` logs dropping `function_call` and `function_call_output` input items (#54253)
+- Fixed Responses and realtime turns not being refused over TPM on the legacy limiter (#55315)
+- Fixed 400 on `/v1/responses` follow-ups after a Claude web search turn (#55327)
+- Fixed Responses WebSocket turns not charging or enforcing the team PTU share (#55339)
+- Fixed 500 `got multiple values for keyword argument` on bridged `/v1/responses` with extra body fields (#55348)
+- Fixed 400 on Codex heartbeats with no call id when routed to Claude (#55369)
+- Fixed null call id and `stream` on streamed pass-through `/v1/responses` logs, broken since v1.98.0 (#55468)
+- Fixed 400 when replaying Gemini tool calls with thought signatures to OpenAI, Azure or Bedrock Mantle (#55725)
+- Fixed `usage.speed` being dropped on `/v1/responses` bridged to chat providers (#55767)
+- Fixed `usage.cost` being null on non-streaming `/v1/responses` (#55845)
+- Fixed Codex missing `web_search` on stock GPT entries by disabling `use_responses_lite` (#55913)
+- Fixed `reasoning.effort` being refused for Router deployments of custom `openai/<id>` models (#56048)
+- Fixed `/v1/responses` 400 `invalid_encrypted_content` by resending once without encrypted reasoning (#56096)
+- Fixed `health_check_max_tokens` being ignored by `mode: responses` health checks (#56384)
+- Changed `background: true` on bridged chat completions to be rejected unless the provider streams it live (#54357)
+- Changed `previous_response_id` follow-ups on redacted sessions to return 400 instead of dropping earlier turns
+  (#54636)
+- Changed bridged `/v1/responses` to return 400 for a message without a `role` instead of treating it as a user turn
+  (#56421)
+
+</details>
+
+<details><summary><b>Messages API</b> (5)</summary>
+
+- Added gateway serving of `/v1/messages` for deployments that set `model_info.mode` to `chat` or `completion` (#55457)
+- Fixed Claude Code effort being capped by the thinking budget and made adaptive thinking with no effort use `high`
+  (#55707)
+- Fixed 500 `'role'` on bridged `/v1/messages` for a missing or invalid role, which now returns 400 (#56416)
+- Fixed `/v1/messages` streams billing only output tokens when the final usage sends input and cache counts as null or
+  0, broken since v1.113.0-rc.1 (#57279)
+- Improved `/v1/messages` handling when `encrypted_content_affinity` is set by no longer sending all requests to Python
+  (#56233)
+
+</details>
+
+<details><summary><b>Realtime</b> (2)</summary>
+
+- Added `session.reasoning.effort` on `/v1/realtime` as the Gemini Live thinking level (#55869)
+- Added `elevenlabs/scribe_v3_live` realtime transcription on `/v1/realtime` (#56030)
+
+</details>
+
+<details><summary><b>Embeddings, images and audio</b> (2)</summary>
+
+- Fixed OpenAI per-character speech spend ignoring whitespace characters (#53297)
+- Fixed 400 on `b64_json` for Gemini and Vertex image edits, and Bedrock and Azure AI FLUX image generation (#55855)
+
+</details>
+
+<details><summary><b>Batches and files</b> (8)</summary>
+
+- Added `batch_enqueued_token_limit` in `model_info` to share one batch token budget per model across callers (#55618)
+- Fixed spend logs for `?model=` file uploads using the provider's raw file id instead of the returned file id, broken
+  since v1.113.0 (#55331) <sup>Also in [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed Bedrock file reads failing for uploads approved through teams (#55529)
+- Fixed `track_unmanaged_batch_cost` billing whoever checks a finished unmanaged batch instead of its creator (#55632)
+- Fixed `POST /openai/batches` and Azure batch routes accepting another caller's `input_file_id` (#56047)
+- Fixed 422 on Anthropic SDK uploads to `/anthropic/v1/files` that send no `purpose` (#56166)
+- Fixed batch input file ownership checks being skipped on Azure model group pass-through routes (#56296)
+- Changed `POST /v1/batches` to return 403 for an `input_file_id` that another key or team uploaded (#55617)
+
+</details>
+
+<details><summary><b>Vector stores</b> (1)</summary>
+
+- Fixed project vector store allowlists not applying to `/v1/rag/query` and other vector store routes (#57446)
+
+</details>
+
+<details><summary><b>Token counting</b> (2)</summary>
+
+- Fixed `/utils/token_counter` returning 400 on `input_audio` content blocks (#55862)
+- Fixed xAI grok token counts using OpenAI's tokenizer (#56661)
+
+</details>
+
+<details><summary><b>MCP</b> (16)</summary>
+
+- Added per-server MCP credential resolution from the caller's granted profiles (#54833)
+- Added `traceparent` propagation on upstream MCP HTTP requests so server spans join the client trace (#55350)
+- Added opt-in `forward_client_meta` to pass client `params._meta` to upstream MCP servers (#55741)
+- Added optional rerank model re-ranking of `mcp_tool_search` results (#55799)
+- Fixed MCP OAuth token refresh colliding across replicas and invalidating sessions by coordinating through Redis
+  (#54808) <sup>Also in [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed repeated OAuth sign-in prompts and 500/503 loops when MCP token refresh fails (#54810) <sup>Also in
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed dead MCP OAuth grants still showing as connected in the UI (#54812) <sup>Also in
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed upstream 401 on a revoked OAuth access token failing instead of refreshing once (#54814) <sup>Also in
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed managed OAuth reauthentication failures from upstream 401 being returned as 200 tool errors (#54815) <sup>Also
+  in [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed manual MCP OAuth disconnect wiping a fresh sign-in (#54816) <sup>Also in
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed MCP OAuth scope refusal notes being lost for prompts and resources (#55550)
+- Fixed misleading `missing session id` error when MCP `initialize` has no request ID (#56114)
+- Fixed MCP bridge grants being sealed outside the FIPS provider when `fips_mode` is on (#57979)
+- Changed the built-in LiteAdmin MCP server to authorize tools with the caller's LiteLLM credentials (#55591)
+- Changed `x-mcp-debug-outbound-url` to show only the upstream origin without path, query or credentials (#56446)
+- Improved `tools/list` speed, which added up to about a second per listing with many servers and tools (#56880)
+  <sup>Also in [1.112.4](https://github.com/BerriAI/litellm/releases/tag/v1.112.4)</sup>
+
+</details>
+
+<details><summary><b>Agents</b> (10)</summary>
+
+- Added `workload_principal_id` to agent identity bindings for Okta agents (#51238)
+- Added a JWT issuer setting to opt in to Okta agent identity for managed agents (#53605)
+- Added Okta application bindings to the dashboard agent detail view (#53606, #53607, #53609, #53613, #53615)
+- Added Okta app identity bindings to the agent create, update and response models (#55553, #55554, #55555)
+- Added opt-in forwarding of verified caller tokens to runtimes in `agentcore_caller_token_runtime_arns` (#55595)
+- Fixed one unreadable database agent row removing every loaded agent (#53448)
+- Fixed AgentCore A2A sessions being shared between custom-auth users with the same context ID (#55596)
+- Fixed ID-JAG token redemption failing for Okta agents with a custom required scope (#57292)
+- Fixed 403 on delegated and on-behalf-of managed agent calls when role-based access control is enabled (#57293)
+  <sup>Also in [1.113.1](https://github.com/BerriAI/litellm/releases/tag/v1.113.1)</sup>
+- Changed `/v1beta/agents` to apply request field rules to `litellm_params_template`, so fields like `api_base` return
+  400 (#56311)
+
+</details>
+
+<details><summary><b>Guardrails</b> (9)</summary>
+
+- Added image attachment to the guardrail Test Playground (#55585)
+- Fixed Presidio skipping PII in tool call arguments of request history on `/v1/chat/completions` and `/v1/messages`
+  (#55332)
+- Fixed `JSONDecodeError` on streamed chat chunks with Azure text moderation or LLM Guard, broken since v1.81.9 (#55695)
+- Fixed guardrails skipping streamed `/a2a/{agent}` replies and A2A 1.0 text parts (#55722)
+- Fixed auto mode classifier dropping earlier user approvals and added classifier prompt and transcript settings
+  (#55757)
+- Fixed `/v1/ocr` returning 500 when a guardrail runs with the `otel` callback, broken since v1.102.0 (#55870)
+- Fixed Lakera flagged prompts reaching the model when `category_thresholds` has no threshold for the flagged category
+  (#56108)
+- Fixed `tool_permission` denials rebuilding Anthropic streams and losing ids, usage and `mcp_tool_use` blocks (#56133)
+- Changed adding `opted_out_global_guardrails` to keys and teams to proxy admins only (#57158)
+
+</details>
+
+<details><summary><b>Caching</b> (4)</summary>
+
+- Fixed Redis Cluster proxies logging `Unclosed` errors every 10 minutes per worker, broken since v1.106.0 (#56204)
+- Fixed Azure Redis with a client ID not using AKS Workload Identity, so workers missed each other's keys (#58394)
+  <sup>Also in [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7),
+  [1.113.5](https://github.com/BerriAI/litellm/releases/tag/v1.113.5)</sup>
+- Changed exact response cache entries to be kept per caller instead of shared across callers (#57168)
+- Improved Rust gateway to serve Redis response caching for `/v1/messages` natively and honor `supported_call_types`
+  (#55434, #55440, #55441, #55442)
+
+</details>
+
+<details><summary><b>Routing and fallbacks</b> (14)</summary>
+
+- Added `stream_ttft_timeout` to bound time to first streamed output and trigger fallbacks (#55735)
+- Fixed least-busy routing treating router, alias and wildcard deployments as idle (#54171)
+- Fixed OpenAI realtime deployments with a rejected key never cooling down in the router (#54660)
+- Fixed latency-routed sessions staying pinned to exhausted deployments instead of moving to spare ones (#54998)
+- Fixed latency routing undercounting successful requests and tokens across workers (#55015)
+- Fixed failed attempts with billed tokens not counting toward deployment TPM and TPD limits (#55450)
+- Fixed auto-router configs the router cannot load being saved, which caused 500 on `/model/new` (#55573)
+- Fixed wildcard routes doubling a literal `*` and matching past newlines in the model name, broken since v1.110.0-rc.2
+  (#55727)
+- Fixed fallbacks not being tried for requests that use a `model_group_alias` (#55818)
+- Fixed model group TPM and RPM limits being skipped for calls made by `model_info.id` (#55853)
+- Fixed HTTP 500 instead of the original 429 when a local TPM limit hits dictionary-form fallbacks (#56031)
+- Fixed router rejecting embeddings that fit the context window due to chat framing tokens (#56183)
+- Changed provider `latest` aliases to resolve to the versioned config model before auth, spend and limits (#55226,
+  #55762)
+- Changed duplicate adaptive routers with the same name and tags to return 409 instead of saving a hidden row (#55412)
+
+</details>
+
+<details><summary><b>Cost tracking and pricing</b> (51)</summary>
+
+- Added `gmi/tencent/hy4-flash` pricing and fixed Bedrock GovCloud Llama 3 `max_input_tokens` (#55247)
+- Added reconciliation of recorded spend against provider bills for OpenAI, Bedrock, Azure and Vertex AI (#55259)
+- Added missing Mistral, Perplexity and Jina cost map rows and corrected Fireworks, NIM, Azure and Together values
+  (#55279)
+- Added `scheduled_pricing` so cost map prices switch on a set date without a reload (#55376)
+- Added pricing for Gemini 4 Live, Mistral and Nebius GLM-5.4 and corrected Fireworks and Together prices (#55779)
+- Added `scx-ai/GLM-5.4` and Azure `grok-4-1-fast` Data Zone prices and corrected Azure and Mistral model data (#55875)
+- Added the December 23, 2026 retirement date to `chatgpt/gpt-5.6-sol` and `chatgpt/gpt-5.6-terra` (#56033)
+- Added Databricks priority rates for 13 models and Grok promotional and long context pricing (#56078)
+- Added the 2026-12-18 retirement date to `github_copilot/mai-code-1.1-flash` (#56079)
+- Added pricing for 43 more fal 3D endpoints billed through the `/fal_ai` pass-through (#56091)
+- Added the 4K rate to `runwayml/kling_4` so 4K generations are no longer billed at the 720p rate (#56286)
+- Added `price_subscriptions_at_api_rates` to show subscription traffic spend at API rates instead of $0 (#56313)
+- Added `fal-ai/rife/exr` pricing, Realtime vision flags and Azure Government retirement dates (#56346)
+- Added a 2026-12-18 deprecation date for `together_ai/reflection/Beam-1.0-501B-A23B` (#56375)
+- Added pricing for three Fal endpoints so `/fal_ai` stops refusing them with 400 (#56376)
+- Fixed deployments that only override service-tier prices billing the rates they leave out at $0 (#54476)
+- Fixed Databricks priority image rates and updated model prices and limits across many providers (#54742)
+- Fixed `web_search_options` searches on Responses-served chat billing only the last call (#55304)
+- Fixed the startup warning that wrongly said unpriced cache tokens cost $0 (#55305)
+- Fixed spend not logged when `model_map_information` is excluded and `use_spend_logs_ledger` is false (#55313)
+- Fixed blocked streams being unbilled or billed $0 when the client disconnects, broken since v1.113.0-rc.1 (#55346)
+- Fixed $0 cost for cancelled or timed-out requests on cost-map deployments (#55429)
+- Fixed `KeyError: 'metadata'` dropping spend rows when `standard_logging_payload_excluded_fields` excludes `metadata`
+  (#55496)
+- Fixed custom rates at undeclared thresholds like 256k not being billed and causing a 400 on chat completions (#55592)
+- Fixed spend write retry backlog growing when one busy team's lock times out a whole batch, broken since v1.111.0
+  (#55601)
+- Fixed stale cost map prices, added Baseten GLM-5.4 and `supports_web_search` on Perplexity Agent rows (#55690)
+- Fixed SDK streamed calls reporting `response_cost` as 0.0 after the stream ends (#55723)
+- Fixed per-model budgets not charged when `standard_logging_payload_excluded_fields` excludes `metadata` (#55764)
+- Fixed video create spend rows being dropped when a status poll shares the same `request_id` (#55773)
+- Fixed Bedrock Nova prompt cache writes being billed at the input rate instead of $0 (#55800)
+- Fixed $0 spend logged for deployments whose `model_info` names another provider, broken since v1.110.0 (#55805)
+- Fixed `github_copilot/gemini-4-argon` billing at the ended promo price and added `nvidia_nim` inkling-2-small (#55829)
+- Fixed user, end user and tag spend being lost when a cached row was evicted during an update (#55952)
+- Fixed Bedrock `gpt-5.6-sol` rows still billing the promotional rate after it ended (#55974)
+- Fixed managed batch cost events missing the key's project, which left project spend at 0 (#56044)
+- Fixed code interpreter requests reporting tokens and cost for only one model round instead of all rounds (#56117)
+- Fixed Databricks Grok pricing to move to regular rates when the promotion ends on January 31, 2027 (#56160)
+- Fixed video generation billing ignoring a custom `output_cost_per_second` set in `litellm_params` (#56253)
+- Fixed User Usage exports moving historical spend to a new key owner after the key changes owners (#56310)
+- Fixed `completion_cost` ignoring upstream proxy cost and cache hits, now matching spend logs (#56379)
+- Fixed scheduled catalog price tiers overwriting a registered flat rate when the tier took effect (#56688)
+- Fixed `/v1/messages` retries and fallbacks being billed at the wrong deployment's price, broken since v1.113.0
+  (#57490) <sup>Also in [1.113.1](https://github.com/BerriAI/litellm/releases/tag/v1.113.1)</sup>
+- Fixed `use_spend_logs_ledger: false` still running the spend delivery drain and retries on every flush (#58203)
+- Changed `gpt-5.6-sol` pricing to OpenAI's regular price now that the promotion has ended (#55425)
+- Changed Databricks Gemini 4 Argon, Carbon and GPT-5.6 Sol to post-promo prices and priced Gemini 4 Neon (#55622)
+- Changed Perplexity Gemini 4 Agent API prices from the expired introductory rates to current rates (#56064)
+- Changed `gpt-sol-latest` and `gpt-astra-latest` to resolve to GPT-6.2 and bill at its rates (#56158)
+- Changed `scheduled_pricing` to refuse an `effective_at` that is a bare date with no time (#56321)
+- Changed spend ledger deliveries to drain from one leader pod, with `LITELLM_ACCOUNTING_DELIVERY_ENABLED` to opt out
+  (#58244)
+- Changed spend tracking back to the spend queues for Python-served requests, unless `use_spend_logs_ledger: true`
+  (#58604) <sup>Also in [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7)</sup>
+- Improved catch-up of retried spend deliveries by applying them in batches (#56057)
+
+</details>
+
+<details><summary><b>Logging and observability</b> (22)</summary>
+
+- Added verified `agent_actor_chain` for delegated agent calls to spend logs (#53450)
+- Fixed single-string `callbacks`, `success_callback` and `failure_callback` settings loading wrongly (#45599)
+- Fixed OTel v2 exporting no FastAPI server span when the proxy runs under `ddtrace-run` (#54016) <sup>Also in
+  [1.113.1](https://github.com/BerriAI/litellm/releases/tag/v1.113.1)</sup>
+- Fixed tracebacks printing as plain text with `JSON_LOGS=true` and token count errors logged on every request (#54603)
+- Fixed `routing_decision.*` Prometheus labels reading `None` and failure counters ignoring custom labels (#54604)
+- Fixed rejected `/v1/decisions`, `/v1/systemone` and `/v1/responses` calls logging placeholder or blank input (#54904)
+- Fixed `litellm_overhead_with_guardrails_latency_metric` counting pre-call guardrail time twice (#55225)
+- Fixed a spurious performance alerts ended early warning when another worker holds the run lock (#55370)
+- Fixed Langfuse OTel v2 root observations logging raw prompts and replies despite redaction and `mask_input`, broken
+  since v1.101.0 (#55716)
+- Fixed `redact_user_api_key_info: true` being ignored for key identity on OTel v2 spans (#55724)
+- Fixed Langfuse counting request root and route spans as generations instead of spans (#55726)
+- Fixed `litellm_dynamic_limiter_borrowed_tokens` skipping the request that just settled (#55846)
+- Fixed `OTEL_METRIC_EXPORT_INTERVAL` being ignored by the OTel metric readers (#55868)
+- Fixed spend logs being lost when prefix hashes disagree with the recorded prompt token count (#55877)
+- Fixed custom request headers missing from failure callbacks for keys rate limited with an early 429, broken since
+  v1.108.11 (#56009)
+- Fixed empty `model_group` and `model_id` in spend logs when router metadata is missing (#56055)
+- Fixed message redaction turning decisions and extraction responses into dicts that callbacks could not read (#56152)
+- Fixed false callback failure errors for interaction polls, deletes, cancels and video content downloads (#56154)
+- Fixed orphan OTel traces exported per request when `LITELLM_OTEL_EMIT_BACKGROUND_SERVICE_SPANS=false` (#56239)
+- Fixed 429 failure callbacks losing the caller's `x-litellm-trace-id` for rate limited keys, broken since v1.111.0
+  (#56285)
+- Changed Datadog latency metrics to distributions and dropped the empty `HOSTNAME` tag (#39494)
+- Changed Datadog `litellm.request.total_latency` to include auth and pre-call hook time (#55223)
+
+</details>
+
+<details><summary><b>Keys, teams and auth</b> (54)</summary>
+
+- Added verified actor chain attribution for Okta on-behalf-of tokens and refusal of malformed actor claims (#53449,
+  #53610, #53611, #53612, #56439)
+- Added a per-call audience override in `authorize_jwt` for per-server MCP audiences (#55146)
+- Added `budget_limits` support to the Terraform `litellm_team` resource (#55240)
+- Added `/team/key/bulk_generate` to create one key per team member (#55272)
+- Added env vars to customize the text of invitation, key creation and key rotation emails (#55811)
+- Added `soft_budget_crossed` alerts for tags and model access groups that have a `soft_budget` (#56063)
+- Added sign-in through the gateway login with a team picker and a short-lived DPoP-bound credential (#56258)
+- Added `user_role` to the gateway sign-in `/token` response (#56347)
+- Fixed `/organization/member_delete` leaving the removed user on the organization's teams with working keys (#49904)
+- Fixed 401 on JWT requests when the IdP JWKS endpoint answers 5xx or 429 by serving stale keys (#52975)
+- Fixed key update and regenerate dropping `upperbound_key_generate_params` limits (#53369)
+- Fixed team member keys ignoring a shorter requested `duration` on `/key/generate` (#54925)
+- Fixed Entra SCIM user lookups looping on 409 and unsupported filters returning every user (#55006)
+- Fixed team missing from a roster member's user record after an IdP group push through SCIM (#55109)
+- Fixed a Postgres key lookup after every request with `custom_auth` and no alias or user id, broken since v1.92.0
+  (#55235)
+- Fixed 500 on team member key calls when the team has daily activity route permissions (#55243)
+- Fixed CLI and Claude Code gateway sign-in on password login and custom UI SSO handlers (#55334)
+- Fixed bulk-created users getting a default-team budget that never resets instead of the team member budget (#55337)
+- Fixed one failed budget alert destination blocking or delaying delivery to other destinations (#55641)
+- Fixed `budget_id` changes on `/organization/update` and `/project/update` and made `/tag/update` partial (#55830)
+- Fixed false `budget_exceeded` after a client leaves an unbilled stream once output started (#55871)
+- Fixed `/team/key/bulk_update` not applying the per-key permission checks of `/key/update` (#55882)
+- Fixed `fail_closed_budget_enforcement` still admitting calls on cached spend when the database is down (#55883)
+- Fixed `/user/update` resetting a custom budget when it resends the `internal_user` role (#55884)
+- Fixed members with a temp budget increase being uncapped when the team member budget is 0 or null (#55938)
+- Fixed the cached master key carrying one end user's budget and rate limits to later end users (#56015)
+- Fixed key generation accepting null values for fields listed in `required_params` (#56046)
+- Fixed scheduled budget resets clearing spend with an outdated budget after a concurrent edit (#56059)
+- Fixed `model_max_budget` on organizations, tags and projects being stored but not enforced (#56069)
+- Fixed customers on a key's `end_user_budget_id` never resetting when that budget's window closes (#56074)
+- Fixed `/project/update` budget edits changing the budget of other projects that share the same budget row (#56075)
+- Fixed budget alerts missing hard refusals, email-only setups, stale key spend and soft-budget owners (#56113)
+- Fixed `oidc_userinfo_enabled` not adding UserInfo claims to verified JWTs, which caused 403 on team mapping (#56162)
+- Fixed `/invitation/new` with the master key failing before the first Admin UI login (#56238)
+- Fixed non-admins setting `throttle_on_budget_exceeded` inside key `metadata` and on `/key/regenerate` (#56304)
+- Fixed end user default max budget not being reserved on master key requests (#56314)
+- Fixed a key's default end-user budget tier closing and resetting customers outside that key (#56328)
+- Fixed 401 on key-bound credentials when a load balancer ends TLS in front of the gateway (#56378)
+- Fixed invite links staying usable after `expires_at` until UTC midnight (#56445)
+- Fixed team admins seeing every team of a user on `GET /v2/user/info` instead of only shared teams (#56447)
+- Fixed 401 on new virtual keys and startup failures behind transaction poolers like PgBouncer, broken since v1.112.0
+  (#56466, #58069) <sup>Also in [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7),
+  [1.113.5](https://github.com/BerriAI/litellm/releases/tag/v1.113.5)</sup>
+- Fixed key model allowlists not applying to custom auth keys when `custom_auth_run_common_checks` is on (#57144)
+- Fixed internal users who sign in through OAuth2 Proxy getting no role on role-scoped routes (#57147)
+- Fixed keys with a stored `config` skipping key model and fallback checks (#57149)
+- Fixed org admins being able to delete proxy admin accounts through `/user/delete` and bulk delete (#57155)
+- Fixed `/token` accepting gateway authorization codes that were minted for another purpose (#57187)
+- Fixed `/user/info` returning stored team callback settings in its team rows (#57445)
+- Fixed personal keys with no model list showing the whole model catalog instead of the owner's models (#57447)
+- Fixed `reject_clientside_metadata_tags` not rejecting JSON-string `metadata.tags` when `baggage` maps tags (#57623)
+- Fixed key and team access settings applying unevenly to MCP tool selection, pass-through and team guardrails (#58930)
+  <sup>Also in [1.108.32](https://github.com/BerriAI/litellm/releases/tag/v1.108.32)</sup>
+- Changed model-less JWT requests with only unknown teams to return 403 under `enforce_team_based_model_access` (#54929)
+- Changed `/fal_ai` pass-through to require `allowed_passthrough_routes` on the key or team (#56050)
+- Changed `model_max_budget` on `/user/update`, `/user/bulk_update` and `/customer/new` to require an enterprise license
+  (#56058)
+- Changed `/audit` endpoints to require the proxy admin or proxy admin viewer role (#57202)
+
+</details>
+
+<details><summary><b>Admin UI</b> (23)</summary>
+
+- Added a [BETA] Enable Moyai admin setting to hide Moyai (#49976)
+- Added a typed confirmation before removing an organization member (#54943)
+- Added a search box and provider filter to the LLM Credentials tab (#55002)
+- Added a Prompt Caching tab to the Usage page comparing cache hit rates across models (#55251)
+- Added a team page action that creates a key for every member (#55328)
+- Added Okta agent identity registration and editing in the dashboard (#55556, #55557, #55558)
+- Added multi-select bulk actions to a team's keys table (#55583)
+- Added a Bulk add members button to the team Members tab (#55612)
+- Added per-model TPM and RPM limit editors to the key create and edit forms (#56019)
+- Added a gateway Wrapped recap shown to proxy admins after upgrade (#56107)
+- Added the selected time zone to Request Logs filters and timestamps (#56575)
+- Fixed spend logs Cost sort for session-grouped rows to use the session total (#55232)
+- Fixed Logs queries running after the caller leaves and a blank 500 on Prisma read timeout (#55366)
+- Fixed newly created auto routers not showing in the list without a reload on multi-worker proxies (#55664)
+- Fixed budget window hint saying weekly windows reset on Sunday instead of Monday (#55878)
+- Fixed Test Connect failing with an auth error when a model has custom pricing set (#55887)
+- Fixed `GET /wrapped/summary` returning 404 on componentized deployments (#56436)
+- Changed Budgets page text to say budgets apply to keys, customers, organizations, projects and tags (#55772)
+- Changed Create Key form to group budget and rate limit fields under collapsible sections (#55826)
+- Changed the Budgets page subheading to describe budgets as reusable templates (#56339)
+- Changed LiteLLM Wrapped to open from Home with more insights and LinkedIn and X sharing (#56352)
+- Changed Usage prompt caching alerts to link to the caching toggle and flag fewer models (#56356)
+- Improved the models table to fill the page height and offer 100 rows per page (#53051)
+
+</details>
+
+<details><summary><b>Lens</b> (6)</summary>
+
+- Added Lens privacy controls for users and admins to the dashboard (#56062, #56084)
+- Added Lens as a built-in MCP server in the MCP gateway (#56100)
+- Fixed native OTLP still reaching Lens through the gateway when Lens is off for a key or team (#56054)
+- Fixed Lens privacy fallback during slow Redis and user IDs containing `/` in exclusions (#56559)
+- Improved Lens by caching user privacy decisions in the auth cache before exporting telemetry (#56401)
+- Improved Lens to retry stalled connections and keep the selected page, audience, date and trace (#56482)
+
+</details>
+
+<details><summary><b>Deployment</b> (24)</summary>
+
+- Added a `lint_config --strict` check for `model_info` `supports_*` flags that are null or quoted text (#55361)
+- Added `--reset_pipelined_requests` to reset a connection when a request arrives before the last response ends (#56367)
+- Added safer rolling upgrades: migrations that drop or swap keys wait until every pod has been on the new version an
+  hour (#57621)
+- Fixed startup index check leaving `lock_timeout` and `statement_timeout` changes on pooled database connections
+  (#55233)
+- Fixed import crash when the root filesystem is read-only and no temp directory is usable (#55719) <sup>Also in
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed `/ui` trailing-slash redirects using the upstream Host header behind Host-rewriting proxies (#55794)
+- Fixed `lite` TLS failures behind proxies by verifying against the system trust store (#55817)
+- Fixed the FIPS image decrypting the Redis TLS client key outside the AWS-LC FIPS module (#55972)
+- Fixed `sslmode=verify-ca` checking the hostname in the Rust pool and returning 503 `no_db_connection`, broken since
+  v1.112.0 (#56043) <sup>Also in [1.112.3](https://github.com/BerriAI/litellm/releases/tag/v1.112.3),
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed proxy startup crash with Prometheus on read-only hosts that have no temp directory (#56056)
+- Fixed respawned workers failing their first database connect with an expired token (#56094)
+- Fixed key auth failing with 503 through a stock PgBouncer when using the Rust DB pool, broken since v1.112.0 (#56231)
+  <sup>Also in [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed hostname check under `libpq_sslmode=verify-ca` after a database token refresh (#56307) <sup>Also in
+  [1.112.3](https://github.com/BerriAI/litellm/releases/tag/v1.112.3),
+  [1.113.0](https://github.com/BerriAI/litellm/releases/tag/v1.113.0)</sup>
+- Fixed the native database pool ignoring `connect_timeout` and `database_connect_timeout` (#56443) <sup>Also in
+  [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7),
+  [1.113.5](https://github.com/BerriAI/litellm/releases/tag/v1.113.5)</sup>
+- Fixed Moyai connect codes being signed outside the FIPS provider in the FIPS image (#56918)
+- Fixed session affinity and `prompt_cache_alerts` failing on the FIPS image (#57098, #57099, #57692)
+- Fixed AWS SigV4 signing running outside the FIPS module when `fips_mode` is on (#57376, #57378)
+- Fixed the daily team spend key widened in v1.114.0-dev.2, which now returns to seven columns on its own after upgrade
+  (#57678)
+- Changed Rust gateway to refuse spend log retention settings when running standalone (#55375)
+- Changed startup to fail when the Rust database pool cannot connect, instead of serving 503 on key requests (#56427)
+  <sup>Also in [1.112.7](https://github.com/BerriAI/litellm/releases/tag/v1.112.7),
+  [1.113.5](https://github.com/BerriAI/litellm/releases/tag/v1.113.5)</sup>
+- Changed the `proxy` extra to install `meteorjson` in place of `orjson` (#57948)
+- Changed FIPS image session and MCP state tokens to the FIPS provider, so users sign in again after upgrading (#58189)
+- Changed `fips_mode` to turn on with the FIPS image itself instead of a setting (#58285)
+- Improved proxy startup by precompiling Python bytecode in the Docker image (#57614)
+
+</details>
+
+<details><summary><b>SDK</b> (5)</summary>
+
+- Added support for `litellm.search()` to call a search tool registered on a LiteLLM proxy (#55286)
+- Fixed `completion()` with `fallbacks` or `model_list` failing with `requested_tool_choice` 400 or returning `None`,
+  broken since v1.111.0-rc.1 (#55227)
+- Fixed `No module named 'orjson'` in SDK Messages streaming with `include_cost_in_streaming_usage` on (#55405)
+- Fixed `from litellm.router import Router` importing `litellm.proxy` (#56188)
+- Removed forced log-level suppression of `httpx` and `APScheduler` loggers on import (#28078)
+
+</details>
+
+<details><summary><b>Performance</b> (16)</summary>
+
+- Fixed worker health check stalls on broken long streams when token counting is disabled (#56224)
+- Fixed proxy pods exhausting Postgres connections by draining spend deliveries all at once, broken since v1.111.0
+  (#56511)
+- Fixed memory growth from legacy loggers collecting a finalizer on every request (#58121)
+- Improved agent client JWT checks with a short negative cache for unbound clients (#53451)
+- Improved spend delivery retries with an index for due retries and separate claim lanes (#54530)
+- Improved Usage user reports to read spend in smaller batches so long ranges can finish (#55010)
+- Improved `import litellm` time by cutting garbage collection passes during import (#55108)
+- Improved `import litellm` time by loading fine-tuning handlers on first use (#55210)
+- Improved `import litellm` time by loading the Anthropic `/v1/messages` code on first use (#55270, #55372)
+- Improved the gateway to serve `store_prompts_in_spend_logs: false` natively instead of sending requests to Python
+  (#55437)
+- Improved the gateway to accept the `return_response_headers` setting without sending requests to Python (#55439)
+- Improved `import litellm` time by loading the Router only on first use (#55537)
+- Improved latency on long prompts by computing prefix block hashes in background spend logging (#55543)
+- Improved `import litellm` time by loading the Files API handlers on first use (#55611)
+- Improved saves of `model_batch_enqueued_token_limit` by skipping a full table read when no pooled allocation rises
+  (#56032)
+- Improved retried spend delivery on busy teams by splitting batches and not counting lock timeouts as attempts (#56232)
+
+</details>
+
+<details><summary><b>Other</b> (12)</summary>
+
+- Added a global setting to return the upstream model name instead of the alias in responses (#50150)
+- Added `*` for `enabled_providers` in web search interception and made an empty list default to Bedrock (#55590)
+- Fixed `Bad file descriptor` 500 `Connection error` on healthy requests under timeout load by requiring uvloop 0.23.0
+  (#54887)
+- Fixed 503 `no_db_connection` being returned for errors that are not database failures, broken since v1.104.0 (#55238)
+- Fixed repeated or missing deployments in paginated `/v2/model/info` across workers and added `sortBy=id` (#55307)
+- Fixed 500 on multipart image uploads to `/v1/systemone` (#55352)
+- Fixed blank error reasons on price map and beta headers reload, schedule, cancel and status endpoints (#56111)
+- Fixed decisions responses returning the backend model name instead of the requested model (#56153)
+- Fixed budget alerts being resent by recording delivery and reusing the email `Message-ID` on retries (#56341)
+- Fixed `Retry-After` and other HTTPException headers being dropped from OpenAI-shaped errors (#56395)
+- Fixed `allowed_domains` and `blocked_domains` being ignored on intercepted `web_search` (#56533)
+- Changed the blocked URL error message to name the allowlist setting that takes precedence (#57253) <sup>Also in
+  [1.113.1](https://github.com/BerriAI/litellm/releases/tag/v1.113.1)</sup>
+
+</details>
+
+---
+
+Backport #57124 · Backport #57314 · Backport #57315 · Backport #57335 · Backport #57495 · Backport #57546 · Backport
+#57774 · Backport #57839 · Backport #57855 · Backport #57965 · Backport #57980 · Backport #58194 · Backport #58371 ·
+Backport #58442 · Backport #58460 · Backport #58637 · Backport #58767 · Backport #58928 · Backport #59016 ·
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.113.0-rc.2...v1.114.0)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.113.5
 ```
 
