@@ -1,3 +1,114 @@
+See https://docs.goauthentik.io/releases/2026.11#fixed-in-2026111
+
+## What's Changed
+
+- enterprise/lifecycle: add ui for user expiration (cherry-pick #26336 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28484
+- lib: keep the avatar TTL when a cached avatar is hit (cherry-pick #27795 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28470
+- website/docs: 2026.11.0 changelog: add the admin dashboard backport (cherry-pick #28472 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28475
+- website/docs: explain caddy forward auth through another proxy (cherry-pick #28495 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28508
+- website/docs: update post-quantum notes for 2026.11 (cherry-pick #28521 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28522
+- website/docs: Remove version badges older than 2 years. (cherry-pick #28473 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28474
+- website/docs: use semicolons in the JWT validity examples (cherry-pick #28453 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28466
+- root: bump serde_json (cherry-pick #28558 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28560
+- core: bump goauthentik/fips-debian and fips-python in /lifecycle/container (2026.11) by @emilburzo in
+  https://github.com/goauthentik/authentik/pull/28556
+- website/docs: explain reputation threshold vs. lower limit (cherry-pick #28532 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28567
+- website/docs: create tenant extraction guide (cherry-pick #28374 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28520
+- ci: fix poisoned cache (cherry-pick #28513 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28565
+- website: fix build (cherry-pick #28575 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28578
+- rbac: fix 500 when checking permissions on objects of another app (cherry-pick #27682 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28609
+- web/elements: keep dialogs open when a drag ends on the backdrop (cherry-pick #28485 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28510
+- policies: fix `PolicyBindingModelForeignKey.to_internal_value` (cherry-pick #28592 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28611
+- core: don't treat blank values as duplicates for unique object attributes (cherry-pick #28536 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28562
+- enterprise/lifecycle: fix API schema (cherry-pick #28568 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28610
+- web: fix PropertyMappingTestForm result layout (cherry-pick #28391 to version-2026.11) by @authentik-cherry-pick[bot]
+  in https://github.com/goauthentik/authentik/pull/28559
+- web/admin: keep the redirect URI field usable in narrow rows (cherry-pick #28486 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28514
+- web/admin: stop the app wizard doubling list fields (cherry-pick #28487 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28517
+- web/admin: label the raw event info card as a region (cherry-pick #28519 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28617
+- core: fix group attribute merging (cherry-pick #28618 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28619
+- core: bump fips-python from 3.14.10-p1 to 3.14.11 (2026.11) by @emilburzo in
+  https://github.com/goauthentik/authentik/pull/28640
+- website/docs: save reset_password in the password reset on login policy (cherry-pick #28655 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28656
+- outposts/ldap: compare TLS server name by value when selecting certificate (cherry-pick #28421 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28686
+- web/rac: scale oversized remote displays to fit the viewport (cherry-pick #28646 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28688
+- website/docs: add release notes for 2026.5.10 (cherry-pick #28700 to version-2026.11) by @authentik-cherry-pick[bot]
+  in https://github.com/goauthentik/authentik/pull/28702
+- web/admin: fix object attributes regex cannot be removed (cherry-pick #28693 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28698
+- website/docs: Link to the official SVGOMG (cherry-pick #28732 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28735
+- stages/authenticator_email: fix recursion when email is already used by another user (cherry-pick #28482 to
+  version-2026.11) by @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28775
+- core: bump goauthentik/fips-debian and fips-python in /lifecycle/container (2026.11) by @PeshekDotDev in
+  https://github.com/goauthentik/authentik/pull/28785
+- root: document report receipt and prioritization in SECURITY.md (cherry-pick #28818 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28822
+- flows: fix planner potentially inconsistently ordering stages with same order (cherry-pick #28605 to version-2026.11)
+  by @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28820
+- internal/outpost/ldap: only cache successful binds in SessionBinder (cherry-pick #24582 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28821
+- web: keep plural groups in place when extracting locales (cherry-pick #28476 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28839
+- root: bump golang (cherry-pick #28780 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28824
+- web/admin: fix dashboard sizing and horizontal scrollbars (cherry-pick #28638 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28847
+- tests: rework shadow root timeout (cherry-pick #28825 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28863
+- admin: reuse get_invalid in UpdateVersionInfo.cache_invalid (cherry-pick #28838 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28842
+- root: remove FIPS restrictions for Ed25519 and ML-DSA (cherry-pick #28518 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28829
+- providers/oauth2: use SHAKE256 for ML-DSA token hash claims (cherry-pick #28691 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28830
+- web/flow: prevent duplicate in-flight challenge submissions (cherry-pick #27395 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28876
+- core: fix Hide from Application Dashboard not applying to cached app lists (cherry-pick #28833 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28878
+- web/locale: move locale loaders out of definitions (cherry-pick #28742 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28886
+- policies/event_matcher: remove a leftover debug print (cherry-pick #28765 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28867
+- blueprints: add honey user example blueprint (cherry-pick #28180 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28915
+- website/docs: move security advisories to security/advisories (cherry-pick #28754 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28918
+- outposts: reset websocket reconnect backoff (cherry-pick #28910 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28916
+- crypto: make generated certificates self-issued so clients can trust them (cherry-pick #27828 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28874
+- website/integrations: remove 2026.5 redirect URI and SAML issuer notes (cherry-pick #28920 to version-2026.11) by
+  @authentik-cherry-pick[bot] in https://github.com/goauthentik/authentik/pull/28921
+- website/docs: 2026.11.1 Changelog, API diff (cherry-pick #28926 to version-2026.11) by @authentik-cherry-pick[bot] in
+  https://github.com/goauthentik/authentik/pull/28934
+
+**Full Changelog**: https://github.com/goauthentik/authentik/compare/version/2026.11.0...version/2026.11.1
+
 ## 2026.11.0.2
 
 - The add-on version is now written `X.Y.Z.NN` instead of with a dash counter. This release continues the counter
