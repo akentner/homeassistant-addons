@@ -42,8 +42,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
 # which win at every start while they are newer than the version pinned here (see tool-update and DOCS.md).
 
 # yq — not in Debian repos, install from GitHub
-ARG YQ_VERSION=4.54.3
-ARG YQ_SHA256_X86_64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ARG YQ_VERSION=4.55.1
+ARG YQ_SHA256_X86_64=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 RUN curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" -o /usr/local/bin/yq \
     && echo "${YQ_SHA256_X86_64}  /usr/local/bin/yq" | sha256sum -c - \
     && chmod +x /usr/local/bin/yq \
@@ -84,8 +84,8 @@ RUN chmod +x \
     /usr/local/bin/git-submodule-changes
 
 # Home Assistant CLI — uses $SUPERVISOR_TOKEN injected by HA supervisor
-ARG HA_CLI_VERSION=6.1.1
-ARG HA_CLI_SHA256_X86_64=15abe91b943025a0625e2d1cef3b38d04249e4d27dc00a315db3098c05f9533e
+ARG HA_CLI_VERSION=6.2.0
+ARG HA_CLI_SHA256_X86_64=ab21ef90a4f3b1f3425a81f10555b87cb94aa6ddc00651924af02f82dd0898a6
 RUN curl -fsSL "https://github.com/home-assistant/cli/releases/download/${HA_CLI_VERSION}/ha_amd64" -o /usr/local/bin/ha \
     && echo "${HA_CLI_SHA256_X86_64}  /usr/local/bin/ha" | sha256sum -c - \
     && chmod +x /usr/local/bin/ha
@@ -142,8 +142,8 @@ RUN ARCH=$(uname -m) \
     && [ "$(hc --version | cut -d' ' -f2)" = "${HC_VERSION}" ]
 
 # fff-mcp — fast file search MCP server for AI agents (glibc build for Debian)
-ARG FFF_VERSION=0.11.0
-ARG FFF_SHA256_X86_64=1b645947cfa086f8080cd6419899e32cb2c531b122618c1141d9155e449ce647
+ARG FFF_VERSION=0.12.1
+ARG FFF_SHA256_X86_64=8d2867452af8f10defa8b3c97bb2474ffcd8faed85cf0bc7a7fb0afeefa2abc3
 RUN curl -fsSL \
         "https://github.com/dmtrKovalenko/fff/releases/download/v${FFF_VERSION}/fff-mcp-x86_64-unknown-linux-gnu" \
         -o /usr/local/bin/fff-mcp \
@@ -187,8 +187,8 @@ RUN mkdir -p /tmp/eza \
     && rm -rf /tmp/eza
 
 # delta — git diff pager with syntax highlighting (glibc build)
-ARG DELTA_VERSION=0.23.0
-ARG DELTA_SHA256_X86_64=eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26
+ARG DELTA_VERSION=0.25.0
+ARG DELTA_SHA256_X86_64=a2d476b8091d655b8d4b5097935a01849938d16864548ac2cfd4191ebe240752
 RUN mkdir -p /tmp/delta \
     && curl -fsSL \
         "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
@@ -221,8 +221,8 @@ RUN curl -fsSL \
     && rm /tmp/yazi.zip
 
 # atuin — shell history with TUI search; glibc release requires GLIBC_2.39 (Bookworm has 2.36), use musl build
-ARG ATUIN_VERSION=18.26.0
-ARG ATUIN_SHA256_X86_64=3a5dfc6c8d627c3e21721c68f4705c6c50c579b6df5ca7c833d22b72a0e41c1f
+ARG ATUIN_VERSION=18.29.0
+ARG ATUIN_SHA256_X86_64=69b19c4b4eed11dcea413d1b43364cb0b31b649b9fc82ebd16d55b1f7e03eb74
 RUN mkdir -p /tmp/atuin \
     && curl -fsSL \
         "https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/atuin-x86_64-unknown-linux-musl.tar.gz" \
@@ -242,8 +242,8 @@ RUN curl -fsSL \
     && chmod +x /usr/local/bin/tldr
 
 # lazygit — Go binary, statically compiled, works everywhere
-ARG LAZYGIT_VERSION=0.67.0
-ARG LAZYGIT_SHA256_X86_64=0347b058ceccd067f412e6db1a40217a4161fca53663183ffe34d0ac429a3f87
+ARG LAZYGIT_VERSION=0.68.0
+ARG LAZYGIT_SHA256_X86_64=a6d8b2b1e193f5a51cd69d7f33009d38842e57740a38099deb0a2865cd7c58a4
 RUN curl -fsSL \
         "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_x86_64.tar.gz" \
         -o /tmp/lazygit.tar.gz \

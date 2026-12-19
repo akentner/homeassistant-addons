@@ -7,6 +7,17 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3.23] - 2026-12-19
+
+### Changed
+
+- yq 4.54.3 → 4.55.1 (SHA256 pin refreshed).
+- ha cli 6.1.1 → 6.2.0 (SHA256 pin refreshed).
+- fff 0.11.0 → 0.12.1 (SHA256 pin refreshed).
+- delta 0.23.0 → 0.25.0 (SHA256 pin refreshed).
+- atuin 18.26.0 → 18.29.0 (SHA256 pin refreshed).
+- lazygit 0.67.0 → 0.68.0 (SHA256 pin refreshed).
+
 ## [1.3.3.22] - 2026-12-08
 
 ### Added
