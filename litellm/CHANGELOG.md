@@ -4,6 +4,41 @@
 cosign verify \
   --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.114.2
+```
+
+Same command for `litellm-database`, `litellm-non_root` and the `docker.io/litellm/*` images
+
+## What's new in 1.114.2
+
+6 PRs. 1 added, 1 fixed, 2 changed. 1 needs action
+
+### Action required
+
+- **Cost tracking and pricing:** Set `LITELLM_ENABLE_EXPERIMENTAL_SPEND_RECONCILIATION=true` or
+  `LITELLM_ENABLE_EXPERIMENTAL_PROMPT_CACHE_ALERTS=true` to keep using either feature (#59822)
+
+### Changes
+
+- **Vertex AI and Gemini:** Changed Gemini request handling to read model behavior from `gemini_` cost map flags before
+  the model name (#59507)
+- **Cost tracking and pricing:** Changed spend reconciliation and prompt cache alerts to stay off unless their
+  `LITELLM_ENABLE_EXPERIMENTAL_*` flag is on (#59822)
+- **Keys, teams and auth:** Added `scim_settings.attribute_mapping.userName: user_id` so Entra SCIM updates stop hitting
+  `DuplicateTargetEntries` (#59809)
+- **Keys, teams and auth:** Fixed `POST /customer/new` returning 422 when a customer has per-model `model_rpm_limit` or
+  `model_tpm_limit`, broken since v1.114.1 (#59803)
+
+---
+
+Backport #59605 · [Full changelog](https://github.com/BerriAI/litellm/compare/v1.114.1...v1.114.2)
+
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/berriai/litellm:v1.114.1
 ```
 
