@@ -327,8 +327,8 @@ RUN npm install -g fx mcp-server-mysql \
 # Renovate bumps CODEX_VERSION only — refresh the digests with internal/update-codex-pins.sh. Keep the package layout:
 # bin/ contains the CLI and tool hosts; codex-resources/ includes bubblewrap. State lives in CODEX_HOME=/data/.codex.
 ARG CODEX_VERSION=0.180.0
-ARG CODEX_SHA256_X86_64=c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013
-ARG CODEX_SHA256_AARCH64=9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a
+ARG CODEX_SHA256_X86_64=2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
+ARG CODEX_SHA256_AARCH64=bb96fb69894e0047233cb116a231cb14048c48245dd3a78cc4133925e5c580d8
 RUN ARCH=$(uname -m) \
     && case "${ARCH}" in \
         x86_64) CODEX_SHA256="${CODEX_SHA256_X86_64}" ;; \
