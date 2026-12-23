@@ -1,3 +1,1193 @@
+## Verify Docker Image Signature
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.115.0
+```
+
+## What's Changed
+
+- feat(cost-map): add Fal Happy Wan text-to-video and image-to-video rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56866
+- fix(proxy): match pass-through grants and deny entries on the route the request is forwarded as by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56494
+- fix(proxy): refuse throttle_on_budget_exceeded from non-admins on /user/new by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56496
+- fix(proxy): keep the caller's trace metadata and session on keys rate limited before the body is read by @kerry-berri
+  in https://github.com/BerriAI/litellm/pull/56497
+- fix(messages): stream SSE event lines that have no space after the colon by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56487
+- test(integration): expect user_role in the gateway sign-in token response by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56407
+- test(integration): grant the fal.ai pass-through route to the keys in the queue settlement test by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56408
+- fix(ui): show the inference gateway after creating a key by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56682
+- fix(ui): show a marker for the only measured response-time day by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56685
+- fix(ui): use the per-model budget editor in Create Key by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56687
+- fix(auth-aws): accept refetched credentials that have not expired yet by @nwjsmith in
+  https://github.com/BerriAI/litellm/pull/56283
+- test(mcp): reproduce session-bound upstream cursors on aggregate tool listing by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56815
+- fix(bedrock): preserve named tool choice on the Responses bridge by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56697
+- feat(mcp): support OAuth identity binding in the management API by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/54930
+- feat(secret_managers): write virtual keys to Google Secret Manager by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/56083
+- feat(mcp): attach guardrails to individual MCP servers by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56104
+- fix(httpx): keep async retry clients alive through streaming by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/56173
+- ci: ask for SQL plans in Greptile review by @yassin-berriai in https://github.com/BerriAI/litellm/pull/56922
+- ci: gate PostgreSQL query work at scale by @yassin-berriai in https://github.com/BerriAI/litellm/pull/56921
+- feat(proxy): show SAML attributes in the SSO debugger by @jesus-berri in https://github.com/BerriAI/litellm/pull/55261
+- fix(proxy): sign and check Moyai connect codes with the FIPS provider's HMAC service by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/56918
+- feat(cost-map): add Databricks Amazon Ergo 1.0 on Unity Gateway by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56948
+- fix(perplexity): return base64_binary embeddings packed instead of decoding them as int8 by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56904
+- fix(fireworks_ai): send rerank instruction to Fireworks as task by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56900
+- fix(router): keep the total timeout off until the outermost hold exits by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56902
+- test(langfuse): expect the AI-tool tag on legacy tenant traces by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56939
+- test(messages): expect the AI-tool tag on Anthropic spend rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56937
+- test(audio): expect the AI-tool tag on transcription spend rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56936
+- fix(token_counter): count custom tool calls instead of raising by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/56240
+- fix(responses): read encrypted reasoning past turn settings in thinking signatures by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/54095
+- fix(groq): forward timestamp_granularities on transcriptions by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56907
+- refactor(ui): simplify model management navigation by @ishaan-j-berri in https://github.com/BerriAI/litellm/pull/56973
+- chore(ui): regenerate the lazy OpenAPI snapshot and dashboard API types by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56931
+- fix(models): keep the team model from importing the proxy when litellm is imported by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56932
+- fix(cost-map): add Databricks Amazon Ergo cache rates and rebuild the bridge when the cost map changes by
+  @yassin-berriai in https://github.com/BerriAI/litellm/pull/56959
+- fix(proxy): load registered Python guardrails when Terraform creates a rule by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56389
+- fix(ui): make LiteLLM Lens selectable in Chat tools by @moe-berri in https://github.com/BerriAI/litellm/pull/56935
+- fix(perplexity): stop forwarding encoding_format float on embeddings by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56889
+- perf(import): load openai.resources on the first text completion by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56976
+- feat(terraform): add jwt_issuer to litellm_jwt_key_mapping by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/56954
+- fix(mistral): send transcription list params as repeated form fields and dict params as JSON by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56930
+- test(integration): drain earlier tests' queued logs before the stream TTFT test counts successes by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56953
+- fix(responses)!: check reasoning mode and context on native /v1/responses like the chat bridge by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/56415
+- fix(minimax): report TTS errors that MiniMax returns in base_resp with HTTP 200 by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56913
+- perf(agents): skip the cache lease for an Entra client already known unbound by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56737
+- fix(runwayml): bill gen4_image at the rate of the resolution Runway renders by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56946
+- fix(bedrock): send Amazon Ergo's effort as reasoning.effort and drop sampling and stop on Converse by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57002
+- fix(mcp): count each tool request once toward RPM limits by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/56480
+- feat(mcp): per-key and per-team mcp_tool_search ranking by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56124
+- fix(runwayml): map 1792x1024 and 1024x1792 image sizes to ratios gen4_image accepts by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56901
+- test(health-check): expect the Responses probe output cap by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57011
+- test(ui): use the Add Model button for federation tests by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57010
+- fix(rust_forward): set tcp_nodelay on the private listener python serves by @narmstrong-berri in
+  https://github.com/BerriAI/litellm/pull/57005
+- test(budgets): expect the scopes relation in budget info by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56676
+- test(integration): read the auth cache through AuthObject keys in the Redis recovery probe by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56679
+- fix(docs): remove dead provider docs links and fix cosign link in README by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56888
+- fix(vertex_ai): keep Gemini finish reason and request IDs on malformed empty responses by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56909
+- fix(gemini): keep thought signatures for tuned Vertex Gemini endpoints and cut them from tuple tool calls by
+  @mateo-berri in https://github.com/BerriAI/litellm/pull/56671
+- chore(ui): regenerate the dashboard API types by @kerry-berri in https://github.com/BerriAI/litellm/pull/57027
+- fix(docs): fix dead docs urls in provider_endpoints_support.json by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57028
+- test(otel): expect tags on Langfuse spans by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57019
+- ci: warn when a breaking-change pr has no compatibility plan by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56806
+- fix(spend): keep the proxy-stamped agent fields on every spend row by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56814
+- fix(mcp): let stdio teardown finish when a tool call is cancelled by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56916
+- fix(docs): fix dead cosign link in SECURITY.md by @kenneth-berri in https://github.com/BerriAI/litellm/pull/57029
+- fix(proxy): return 415 for form-encoded bodies on /v1/search by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56897
+- fix(gateway): stop renewing Moyai sign-ins after an admin disconnects it by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57003
+- fix(rust-redis-client): decrypt the Redis TLS client key with aws-lc-rs in the fips build by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/55972
+- fix(fireworks_ai): send rerank accounts/ model paths unchanged by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56892
+- fix(bedrock): sign for the AWS host's region and send invoke to a model_id ARN's region by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/56604
+- test(e2e): cover switching models between turns of one codex session by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/49818
+- fix(anthropic): keep thinking requests on chat completions for deployments pinned to mode chat by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56903
+- test(vertex-ai): isolate memory measured by the BigQuery upload test by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57062
+- fix(db): honor connect_timeout on the native pool by @yujonglee-berri in https://github.com/BerriAI/litellm/pull/56443
+- fix(mcp): keep only advertised prior-grant scopes on managed OAuth re-authorization by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/52343
+- docs(pr-template): clarify the internal Validation Suite by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57069
+- feat(otel): let metric include_list name values inside metadata fields by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/56967
+- feat(antigravity): relay Google subscription traffic through LiteLLM with dual auth and client usage by
+  @ishaan-j-berri in https://github.com/BerriAI/litellm/pull/56092
+- test(ui): use the Add Model button in the CoralBricks test by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57066
+- fix(proxy): reserve TPM for each Responses WebSocket turn by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/55344
+- fix(gateway): read the Moyai connection from the primary database at every sign-in decision by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57064
+- fix(cli): disable TLS key logging in the Antigravity loopback forwarder by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57087
+- fix(voyage): leave encoding_format out of embedding requests when it is "float" by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57065
+- fix(infinity): send embedding dimensions as dimensions instead of output_dimension by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57060
+- fix(gateway): accept only the connected Moyai deployment's exact sign-in callback by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57107
+- refactor: deduplicate Antigravity setup, Cohere checks and Presidio masking by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56633
+- test(ui): stop the embedded Lens credentials test racing the theme message by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57115
+- test(db): read a virtual key through strict PgBouncer and Supavisor containers by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56435
+- feat(model-catalog): read the provider that sells a cost map row by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56411
+- test(mcp): use a stub master key in the pagination integration tests by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56987
+- feat(redis): read the server version once per Rust client by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56833
+- fix(proxy): refuse to boot when the Rust database pool cannot connect by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56427
+- test(integration): pass the database to health_readiness in the worker readiness probe by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57154
+- feat(gateway): skip the approval page when a user signs in to the connected Moyai by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57004
+- fix(cost-map): add batch prices to xai grok-4.5 and grok-4.20 alias rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57078
+- feat(complexity_router): allow up to 32 custom tiers by @moe-berri in https://github.com/BerriAI/litellm/pull/57102
+- feat(cost-map): add gemini/gemini-nano-banana-3 by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57205
+- fix(cost-map): add lyria-realtime-exp shutdown date and point gemini-3.1-flash-image at nano-banana-3 by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57236
+- docs: add Veria to the PR Validation Suite template by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57235
+- fix(proxy): stop adding the litellm:ai-tool tag to request tags by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56929
+- feat(gateway): let a Moyai sign-in list, download and upload Skills Hub skills by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/56555
+- feat(model-catalog): read the token count thinking keys so cost map rows that set them pass the guard by @mateo-berri
+  in https://github.com/BerriAI/litellm/pull/56654
+- test(ui): click the exact Add Member button on the team Members tab by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57125
+- test(ui): open Advanced Budget Settings before adding a key alert threshold by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57126
+- test(ui): give the Decisions header spec a model alias of realistic length by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57127
+- test(token_counter): audit #56178 by @ryan-crabbe-berri in https://github.com/BerriAI/litellm/pull/57104
+- fix(proxy): reject client metadata tags sent as a JSON string when baggage maps tags by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56945
+- fix(pass-through): scope the OpenAI and fal background sweeps to their own provider by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57049
+- test(integration): call the worker readiness route in a unit test so PR CI catches a health_readiness signature change
+  by @kerry-berri in https://github.com/BerriAI/litellm/pull/57165
+- refactor(cost): dispatch A2A and MCP calls through cost routes by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56391
+- fix(prometheus): measure streaming latency per output token over decode time by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56943
+- fix(ui): show Edit Settings to team members granted /key/update by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/57241
+- fix(router): stop retry policies from re-sending Gemini image answers without an image by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57195
+- fix(proxy): compare invitation expiry by timestamp by @shrey-berri in https://github.com/BerriAI/litellm/pull/56445
+- fix(proxy): list only shared teams when a team admin looks up a user by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56447
+- refactor(cost): price search calls through their own cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56405
+- fix(anthropic): return readable Responses reasoning as a thinking block on /v1/messages by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56819
+- test(s3): check deferred upload retries without timing the flush by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57257
+- test(vertex-ai): hold the cache leader until the waiter resolves by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57258
+- fix(proxy): lock customer hierarchy before apps in spend accounting to stop delete deadlocks by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57088
+- test(httpx): audit #56173 by @ryan-crabbe-berri in https://github.com/BerriAI/litellm/pull/57103
+- test(router): audit #56183 by @ryan-crabbe-berri in https://github.com/BerriAI/litellm/pull/57105
+- refactor(cost): read rerank billed units through a rerank cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56917
+- fix(proxy): clarify blocked URL allowlist guidance by @shrey-berri in https://github.com/BerriAI/litellm/pull/57253
+- refactor(cost): count speech characters through a speech cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56926
+- feat(cost-map): add Vertex Gemini Nano Banana 3 and Robotics ER 2 Streaming preview by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57189
+- fix(proxy): restore team logging for OAuth2 batch line items by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57278
+- fix(harness): stop OpenCode replacing every image with an error note by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57260
+- refactor(cost): read the transcription duration through a transcription cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56938
+- fix(proxy): list a team's own models in the Auto Router tier dropdown by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57273
+- fix(auth): enforce human RBAC role for delegated managed agents by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57293
+- fix(auth): allow custom scopes alongside route scopes in ID-JAG assertions by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57292
+- refactor(cost): price image responses through an image cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56947
+- perf(docker): set runtime file ownership with COPY --chown by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57006
+- feat(helm): add map-form extraEnvMap and keep proxy_config floats typed by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/56997
+- refactor(cost): price video calls through a video cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56952
+- fix(ui): use LITELLM_UI_API_DOC_BASE_URL for MCP Connect tab snippets by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/48631
+- feat(cost-map): add meta/muse-ember-1.1 by @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57237
+- refactor(cost): price realtime calls through a realtime cost route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56960
+- ci: require a code owner review for schema and migration changes by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57317
+- refactor(cost): price token calls through a token route and leave completion_cost as the dispatcher by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57015
+- fix(proxy): paginate aggregated daily activity by date by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/55879
+- fix(logging): honor key-level litellm_disabled_callbacks again by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/52982
+- fix(cost-map): refresh Model Studio and TokenHub prices, add Beijing and Guangzhou rows by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/57248
+- fix(mcp): treat 403 invalid_grant refresh rejection as dead grant by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57280
+- fix(runwayml): poll image tasks on the configured api_base by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57228
+- test(integration): stop expecting langfuse.trace.tags on the langfuse_otel B3 span by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57331
+- docs(cost): add a README and AGENTS.md to the cost folder by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57336
+- perf(mcp): cut tools/list overhead from guardrail scan, per-server permission reads, per-tool prefix maps, and awaited
+  spend logging by @ishaan-j-berri in https://github.com/BerriAI/litellm/pull/56880
+- feat(ui): embedded Lens follows the view's docs link and keeps view and prompt state in the URL by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57333
+- fix(proxy): keep batch bodies redacted when a team ID is reused by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57295
+- fix(proxy): write a spend row when the client leaves before the first stream chunk by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56957
+- chore(prs): move Validation Suite approvals to Stampbot by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57352
+- feat(mcp): plumb opt-in team header on passthrough servers by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57148
+- fix(a2a): mark streamed agent calls as streaming and send traceparent to the agent by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57212
+- fix(proxy): count tool definitions in the failure spend estimate by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57312
+- fix(logging): drop logprobs from the logged response when message logging is off by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57227
+- fix(router): mirror silent_model traffic on the generic call path (Responses API, Anthropic Messages) by
+  @kenneth-berri in https://github.com/BerriAI/litellm/pull/57357
+- fix(caching): include image settings in cache keys and logged model parameters by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56887
+- feat(gateway): serve /v1/messages deployments that name a base_model by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56246
+- feat(mcp): call tools with the credential of the caller's granted auth profile by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/54834
+- feat(router): add tpm_counts_cached_tokens to leave cache reads out of a deployment's TPM by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57308
+- fix(router): keep the first order level's error when ordered failover is exhausted by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57277
+- fix(videos): bill a retry or fallback at the serving deployment's price after a custom-priced deployment fails by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/56495
+- test(integration): wait for every worker to write a pin before the post-outage burst in the pin chaos test by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/57351
+- fix(hyperbolic): default to the live inference host instead of the decommissioned one by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56894
+- fix(runwayml): poll text-to-speech tasks on the configured api_base by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57224
+- feat(mcp): list and read catalogs with the credential of the caller's granted auth profile by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/54835
+- feat(mcp): serve REST routes and the connect challenge with the caller's granted auth profile by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/54836
+- feat(lens): manage Lens collection from one gateway setting by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57339
+- feat(cost-map): add Runway HappyWan and HappyWan Prime video rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56950
+- docs(prs): explain Bugbot Low Risk Stampbot approval by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57380
+- fix(vertex_ai): record cost on retrieve of a raw Vertex batch id by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56923
+- fix(cost-map): update Bedrock, Fal, Friendli, DeepSeek, and Perplexity rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/56836
+- feat(lens): open Lens from the sidebar and move its settings under Settings by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57385
+- fix(fips): mark the Kubernetes session affinity hash as not used for security by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57099
+- fix(proxy): preserve HTTP status for ordered failover errors by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57382
+- fix(lens): honor capture off and collection rules on failure spans and moderation calls by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57393
+- fix(ui): keep long sidebar version badges from overlapping the logo by @shivamrawat1 in
+  https://github.com/BerriAI/litellm/pull/57344
+- test(perf): raise the idle worker RSS budget for two new Prisma models by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57384
+- fix(proxy): reject an over-encoded path before the Azure batch input file ownership check by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56472
+- fix(anthropic): bill advisor iterations at the advisor model's rates by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57239
+- fix(fips): compute prompt cache alert fingerprints with HMAC-SHA256 in fips_mode by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57098
+- fix(proxy): load DB guardrails and policies when store_model_in_db is off by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57388
+- fix(fireworks_ai): bill token-priced rerank calls for the tokens Fireworks reports by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56992
+- test(spend): use date pagination in customer spend checks by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57404
+- test(auth): initialize the SMTP mock before budget alerts run by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57400
+- refactor(db): rename litellm_db::Endpoint to ConnectOptions by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/57409
+- refactor(db-resolve): replace the Params struct with a Query of pairs and a Key enum by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/57095
+- feat(mcp): check forwarded caller tokens against per-server audiences and scopes by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/55568
+- fix(mcp): preserve HTTP 503 when IdP JWKS is unavailable during forwarded-token check by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57432
+- refactor(messages): run request transforms as an ordered list of steps by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/55646
+- refactor(messages): drop non-string texts during normalization by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/55710
+- refactor(types): type cache_control_injection_points and cache ttl by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/55711
+- fix(db): run each native repository operation in one transaction by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56466
+- feat(callbacks-prometheus): declare the prometheus_system service families in Rust by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56848
+- feat(gateway): record database round trips under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56849
+- feat(gateway): record Redis calls under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/55782
+- feat(gateway): record proxy_pre_call service metrics under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56843
+- feat(gateway): record the self service metric under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56844
+- feat(gateway): record the auth service metric under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56845
+- feat(gateway): record the Redis circuit breaker metrics under prometheus_system by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/56847
+- feat(gateway): serve /v1/messages in Rust under service_callback: [prometheus_system] by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/57132
+- feat(cost-map): add nvidia_nim/thinkingmachines/inkling-2-mini by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57437
+- fix(cost-map): add Databricks GLM 5.4 and the Gemini 3.7 Flash retirement date by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57413
+- feat(cost-map): add Fireworks GLM 5.3 Flex Spot router row by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57407
+- fix(prometheus): count a finished batch's cost once across repeat retrieves by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57399
+- test(integration): leave page_size off the aggregated route in the usage route sweep by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57507
+- fix(ui): show workload principal ID on Okta agent detail view by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57519
+- fix(realtime): end the Gemini Live response when the client sends response.cancel by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/56925
+- fix(embeddings): accept encoding_format='float' for triton and databricks by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57322
+- fix(router): release the provider connection when a sync Router stream is closed before its first read by
+  @kenneth-berri in https://github.com/BerriAI/litellm/pull/57512
+- fix(streaming): send the assistant role when the finish chunk is the only chunk by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57524
+- fix(proxy): log model_group on key rate-limit rejects of multi-deployment groups by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57515
+- fix(a2a): use the A2A agent timeout for a2a/ chat completions when no timeout is configured by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57219
+- fix(logging): reuse the registered dynamic_rate_limiter_v3 when a lookup passes no cache by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57518
+- fix(stability): send the selected sd3 model in image generation requests by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57522
+- fix(gateway): bill input and cache tokens on /v1/messages streams whose final usage sends them as null or 0 by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57279
+- refactor(cost): split cost_per_token into named steps by @kerry-berri in https://github.com/BerriAI/litellm/pull/57375
+- refactor(batches): keep the recorded batch cost out of callback metadata by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57544
+- fix(cost): price a /v1/messages retry or fallback as the deployment it was routed to by @maciej-berri in
+  https://github.com/BerriAI/litellm/pull/57490
+- refactor(cost): resolve the cost request in one function by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57383
+- fix(router): pin a configured fallback dict target to its _target_order level again by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57401
+- fix(recraft): forward strength, negative_prompt, and style_id on image edit by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57532
+- fix(streaming): keep the served service_tier in rebuilt Anthropic stream usage by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/56882
+- fix(fips): sign AWS SigV4 requests inside the AWS-LC FIPS module by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57376
+- fix(proxy): stop and keep supervising pgbouncer when its readiness check raises by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57514
+- fix(mcp): report authorization required on aggregate tools/call instead of tool not found by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57551
+- fix(router): keep silent_model mirroring on Responses and Messages when the caller sends is_silent_experiment by
+  @kenneth-berri in https://github.com/BerriAI/litellm/pull/57553
+- fix(proxy): log the first batch of a team its JWT just created by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57473
+- fix(router): pass retry-skipped deployment ids to a custom routing strategy by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57332
+- fix(responses): replay thinking parts in assistant content as reasoning items on the chat bridge by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57517
+- fix(lens): keep the Lens policy out of callback metadata, start when the gateway logger fails, keep the sidebar on a
+  rejected docs link, and give internal users a Lens Settings link by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57403
+- fix(deepseek): estimate the count when DeepSeek's count route answers 400 by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57414
+- fix(prometheus): exclude pre-call guardrail time from overhead latency metric by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57554
+- test(providers): cover the cached-token TPM setting in wire checks by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57585
+- test(spend): use date pagination in usage recovery checks by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57411
+- fix(watsonx): accept max_completion_tokens and logit_bias on chat by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57537
+- revert(proxy): remove budget scopes and put the schema back to what v1.113 has by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57584
+- fix(responses): bridge chat reasoning_effort max to the Responses API on OpenAI and Azure by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57540
+- fix(proxy): stop counting a proxy-minted session as the caller's on side calls by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57600
+- fix(openai): warn about a dropped reasoning effort by the effort the Responses bridge sends by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57601
+- fix(deepinfra): sort rerank results by relevance and apply top_n by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57320
+- fix(docker): precompile Python bytecode in the proxy image by @narmstrong-berri in
+  https://github.com/BerriAI/litellm/pull/57608
+- fix(proxy): bill a /v1/messages stream once when the client leaves during a guardrail hold by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57542
+- fix(sdk): keep file ID decoding independent of the proxy by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57406
+- fix(lens): preserve client tool calls and results in gateway traces by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57605
+- feat(ui): add CrowdStrike AIDR to the Guardrail Garden with its logo by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57596
+- fix(proxy)!: keep stored litellm_params that POST /model/update does not send by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57412
+- fix(proxy): cancel a stream the client abandoned before its first chunk by @sukhdeepjohar in
+  https://github.com/BerriAI/litellm/pull/51768
+- fix(proxy): set budget_reset_at when a tag or access group budget is created with a duration by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57593
+- fix(router): stop pre-call checks from repeating model info reads and tokenizer lookups by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57356
+- feat(proxy): add per-key IP allowlist for virtual keys by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57543
+- fix(lens): refuse null metadata that wipes a key, keep the Lens switch on team updates, and honor capture-off without
+  a database by @moe-berri in https://github.com/BerriAI/litellm/pull/57620
+- feat(gateway): state the user's email and name in the gateway sign-in token response by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57595
+- fix(proxy): let keys with an empty user_id read back their own response ids by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57627
+- feat(chat): persistent Gateway Chat with litellm.chat SDK, AI SDK endpoints and standalone dashboard UI by
+  @ishaan-j-berri in https://github.com/BerriAI/litellm/pull/57323
+- docs: require live translation QA before review by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57626
+- fix(bedrock): forward non-ASCII x-pass- header values on pass-through as UTF-8 by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57640
+- feat(cost-map): add Fireworks Ember-1 Spot and Kimi K3.1 Pro US Spot router rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57599
+- fix(proxy): set budget_reset_at when /project/new creates a budget with a duration by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57622
+- feat(helm): add native global control plane component by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/55623
+- fix(ui): remove Lens link from dashboard top bar by @moe-berri in https://github.com/BerriAI/litellm/pull/57639
+- fix(cost-map): add model card fields to nvidia_nim/thinkingmachines/inkling-2-mini by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57598
+- fix(proxy): preserve websocket client in responses first-frame auth by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57632
+- fix(prometheus): label failure and fallback metrics with the key's project by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57635
+- feat(cost-map): add Fal Flux 3.1 Video, Magi 2, and Nano Banana 3 rows, remove H3 Max Recast, move Vidu Q4 to regular
+  rates by @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57410
+- fix(proxy): keep prefix block hashes when provider token counts differ by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57617
+- feat(proxy): support identity-aware proxy JWT sign-in across the proxy by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57340
+- refactor(bedrock)!: remove the retired Amazon Nova Canvas image translators by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57634
+- fix(proxy): enforce key model allowlist when custom_auth_run_common_checks is enabled by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57144
+- fix(proxy): set budget_reset_at when /project/update adds or changes a budget duration by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57650
+- fix(bedrock): send Bedrock API keys as bearer tokens for audio transcription by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57516
+- fix(docker): bump the Prisma OpenSSL build to 3.5.10 by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57523
+- refactor(caching): remove unused _internal_lru_cache module by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57651
+- refactor(anthropic): remove unused _inject_max_uses_error helper by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57653
+- refactor(proxy): remove unused _team_key_deletion_check helper by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57654
+- refactor(proxy): unwrap always-true IP tracking branch in pre-call utils by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57655
+- refactor(proxy): remove unreachable ValueError in apply_policies_endpoint by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57656
+- refactor(auth): add a strict cache refill flag that reads the writer and fails closed by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57348
+- feat(proxy): add gateway-hosted artifacts published through MCP tools by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57337
+- feat(cost-map): add Fal Happy Wan Prime US video rows and Recraft Remove Background by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57671
+- fix(cost-map): add retirement dates to wandb DeepSeek-V3.1 and Nemotron-3-Ultra by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57658
+- fix(cost-map): lower together_ai/zai-org/GLM-5.3 to Together's new published price by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57659
+- test(router): check on every PR that closing an unread sync Router stream releases the provider stream by @mateo-berri
+  in https://github.com/BerriAI/litellm/pull/57597
+- feat(cost-map): add 15 Fireworks Spot router rows from the serverless models API by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57660
+- fix(proxy): stop batch creates with a team key failing on a team creation time with no timezone by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57664
+- feat(llms): plan prompt cache breakpoints per request format and provider rules by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/55728
+- feat(gateway): place cache_control_injection_points natively on /v1/messages and credit their savings by
+  @yujonglee-berri in https://github.com/BerriAI/litellm/pull/54966
+- feat(prometheus): add service_tier label to litellm_proxy_failed_requests_metric by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57661
+- fix(messages): treat positional anthropic_messages arguments like their keyword twins by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57679
+- fix(ci): include FastAPI in benchmark dependencies by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57663
+- feat(gateway): honor Prometheus exclusions for supervised Messages by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56816
+- fix(proxy): complete server-initiated websocket closes by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57657
+- test(budgets): match the partial update response schema by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57647
+- fix(bedrock): honor deployment tools-with-reasoning routing by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/56961
+- test(lens): configure collection for spend privacy tests by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57649
+- fix(vertex_ai): stop a Vertex batch upload from downloading a Claude row's media after a refused line by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57702
+- fix(backend): serve dashboard artifact routes in split deployments by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57698
+- fix(router): stop importing the router from importing the proxy by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57695
+- test(prometheus): expect the key's project on a failed project key request by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57696
+- fix(proxy): keep the missing-user DB suppression for JWT auth by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57711
+- fix(sdk): keep the base SDK importable without fastapi by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57680
+- fix(router): keep session affinity working when blake2b takes no digest_size under FIPS by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57692
+- feat(fireworks_ai): record usage.cost and x-firerouter-served-model in SpendLogs by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57642
+- feat(vertex_ai): send operator-listed requester_metadata keys as Vertex Claude billing labels by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57084
+- fix(proxy): keep the budget reset job running past a budget with no next reset time by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57697
+- revert(proxy): stop loading DB guardrails and policies when store_model_in_db is off by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57683
+- fix(anthropic): surface recovered provider 400s in /v1/messages retries by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57668
+- fix(proxy): restrict adding opted_out_global_guardrails to proxy admins by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57158
+- fix(proxy): bind gateway authorization codes to their purpose prefix by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57187
+- fix(proxy): require proxy admin or admin viewer role on /audit endpoints by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57202
+- fix(proxy): enforce project vector store allowlists on RAG queries by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57446
+- fix(mcp): isolate single-server continuation failures in aggregate listings by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57539
+- fix(mcp): read policy through the cache while a caller's policy hash is unchanged by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/50075
+- fix(vertex_ai): forward request labels on Gemini image generation by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57737
+- fix(mcp): keep oauth state under cookie limit and store oversized state in redis by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/56061
+- fix(gateway): send callers to Python while customer apps are defined by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56840
+- feat(rust): support allow_requests_on_db_unavailable by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56805
+- feat(rust): serve a key first presented during a database outage by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56834
+- fix(mcp): restore proxy startup and OpenAPI baseline checks by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57757
+- fix(mcp): import strict_cache_refill from litellm.repositories by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57750
+- ci(issue-labels): consolidate the issue domains into 13 by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57746
+- ci: remove temporary OpenAPI baseline repair by @shrey-berri in https://github.com/BerriAI/litellm/pull/57761
+- feat(skills): scan a skill before publishing by @mateo-berri in https://github.com/BerriAI/litellm/pull/57740
+- fix(config): drop unused BTreeSet import in settings tests by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57734
+- fix(gateway): serve Messages alongside unrelated route registrations by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56817
+- fix(cost-map): move Fal FLUX 3 Max video rows to regular rates after the promotion ended by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/57775
+- fix(proxy): clear a user's max_parallel_requests when /user/update sends null by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/57000
+- feat(proxy): run destructive migrations once every pod has shipped the same newest migration for an hour by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/57621
+- fix(ui): offer Organizations and Internal Users in the page visibility picker by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57801
+- perf(import): build the Interactions root models and logger record schemas on first use by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57616
+- refactor(responses): remove unused _deduplicate_tool_call_output_messages helper by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57673
+- refactor(utils): remove unused region inference helpers by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57674
+- refactor(cloudzero): remove unused _display_cbf_data_on_screen helper by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57676
+- refactor(streaming): remove unreachable return statement in handle_triton_stream by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57677
+- fix(proxy): resolve internal user role from database on OAuth2 Proxy sign-in by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57147
+- fix(proxy): log only the number of DB guardrails by @alex-berriai in https://github.com/BerriAI/litellm/pull/57818
+- test(router): check on every PR that importing the router does not load the proxy by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57816
+- fix(proxy): keep key model checks on for keys with a stored config by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57149
+- fix(http_handler): decode streamed error bodies before exception mapping by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57534
+- fix(proxy): keep org admins from deleting global proxy admin accounts by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57155
+- feat(otel v2): add caller metadata keys to metrics with metric_metadata_keys by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57610
+- fix(proxy): partition exact response cache by caller identity by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57168
+- fix(proxy): strip stored team callback config from /user/info responses by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57445
+- perf(model-cost): keep the model name index while a cost map reload replays prices, so the reload scans the map once
+  by @kenneth-berri in https://github.com/BerriAI/litellm/pull/57581
+- fix(proxy): keep empty-model personal key listings within owner grants by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57447
+- fix(hyperbolic): forward stream_options and accept max_completion_tokens by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57809
+- test(rust): expect the retry warning when Bedrock rejects native structured output by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57822
+- refactor(utils): remove orphaned _is_potential_model_name_in_model_cost helper by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57830
+- refactor(utils): remove unreachable duplicate baseten branch in validate_environment by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57831
+- fix(responses): keep additional_tools when a guardrail rewrite rebuilds the input by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57808
+- refactor(core): remove unreachable duplicate lemonade prefix branch by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57834
+- fix(ui): consistent row activation and keyboard access for tables with a detail view by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/45867
+- test(gateway): fix two stale Prometheus tests that keep the scheduled Rust run red by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57807
+- refactor(responses): remove orphaned responses output conversion helpers by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57823
+- refactor(sagemaker): remove unreachable post_call in make_async_call by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57832
+- refactor(huggingface): remove unreachable duplicate documents branch in rerank by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57835
+- chore(lint): add make check-light, a changed-files-only pre-push lint for agents by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57636
+- chore(mcp): log redis oauth state usage, missing redis config, and large callback redirects by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/57759
+- chore: bump versions on main by @yucheng-berri in https://github.com/BerriAI/litellm/pull/57837
+- fix(router_rust): apply router affinity settings to the complexity router's affinity check by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57803
+- fix(retries): keep the provider error when sync num_retries runs without tenacity by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57813
+- fix(vertex_ai): bill Discovery Engine rank requests that omit the model by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57841
+- fix(batches): record spend for managed batches cancelled after some lines finished by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57812
+- feat(proxy): restore the seven column daily team spend key as a destructive migration by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57678
+- test(integration): seed tpm_counts_cached_tokens in the internal params wire walk by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57577
+- fix(packaging): start console scripts on direct maturin builds by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57789
+- fix(proxy): write the spend row for a /v1/messages stream when the caller leaves after a guardrail released output by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57706
+- fix(mcp): keep a prior OAuth scope advertised verbatim with a comma on re-authorization by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/57470
+- fix(batches): stop charging a paid raw batch to the model budget of a teammate key that retrieves it by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57482
+- feat(cost-map): add gemini/gemini-transcribe-1 and gemini/gemini-transcribe-live-1 at Google's published prices by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57790
+- fix(black_forest_labs): forward image_prompt on image generation by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57535
+- fix(messages): honor thinking_always_on for provider-prefixed passthrough deployments by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57804
+- fix(proxy): restore the proxy import by reading the recorded batch cost from the logging object by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57863
+- fix(responses): bill reasoning deltas when a stream is cut or fails partway by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57526
+- perf(sdk): load the OpenAI Assistants SDK types on first use instead of at import by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57667
+- fix(proxy): reject unusable budget durations on the project and tag endpoints with a 400 by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57862
+- feat(artifacts)!: enable artifacts by default (opt-out) by @moe-berri in https://github.com/BerriAI/litellm/pull/57870
+- fix(cost-map): update Replicate alibaba/wan-3 per second video prices by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57156
+- feat(artifacts): show owner email and share button on artifact viewer by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57878
+- feat(ui): show owner email instead of user id on Artifacts page by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57879
+- fix(spend): count free Responses reads and cancels in daily activity by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57888
+- fix(proxy): load bucket config when worker config is unset by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57548
+- fix(ui): remove (Qwen API) from Databricks provider label by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57881
+- fix(guardrails): check only the new chunk for end of stream in end_of_stream_only mode by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57748
+- fix(cost): bill per-token priced openai and azure image deployments from usage by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57738
+- fix(model_info): return the cost-map capability keys get_model_info dropped by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57741
+- test: quote sys.executable in test shebangs and credential helpers for paths with spaces by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57751
+- fix(proxy): reset a regenerated key's earlier customers when its default end-user budget tier closes by @kerry-berri
+  in https://github.com/BerriAI/litellm/pull/56355
+- fix(fips): sign botocore's SigV4 in the FIPS provider, and let LITELLM_FIPS_MODE turn fips_mode on by @yucheng-berri
+  in https://github.com/BerriAI/litellm/pull/57378
+- fix(mistral): forward logprobs, top_logprobs, and prediction to the Mistral API by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57850
+- fix(cost-map): price databricks-kimi-k3-1-pro-fast at the rate Databricks now publishes by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/57866
+- fix(auto_router): use shared human-ask extraction to skip harness noise by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57874
+- feat(google_genai): native streamGenerateContent hook for custom providers by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57904
+- fix(cost-map): price Fal Vidu Q4 video rows at the rate Fal bills by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57895
+- fix(proxy): replace orjson with meteorjson by @alex-berriai in https://github.com/BerriAI/litellm/pull/57901
+- fix(proxy): count caller and deployment instructions on /v1/messages/count_tokens for OpenAI Responses models by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57913
+- feat(artifacts): expose artifacts as a built-in read-only MCP server by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57885
+- fix(auth): return prefetched key owner timestamps in UTC by @tin-berri in
+  https://github.com/BerriAI/litellm/pull/57760
+- fix(proxy): list wildcard models for a deployment that sets base_url instead of api_base by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/57916
+- fix(projects): report per-model spend on /project/info by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57842
+- fix(fal_ai): bill 1440p and 2160p videos at their cost map tier and send Flux 3.1 reference images as a list by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/57906
+- perf(import): load requests, jinja2, and yaml on first use by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57856
+- perf(cost): build RustPrices once per model row and cost map version by @narmstrong-berri in
+  https://github.com/BerriAI/litellm/pull/56846
+- fix(sdk): keep the provider message when a 200 response carries an error body by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57918
+- refactor(router): remove unreachable return in _should_cooldown_deployment by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57926
+- refactor(infinity): remove duplicate INFINITY_API_KEY lookup in rerank config by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57928
+- feat(mcp): find artifact pages other people shared with the caller by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57884
+- refactor(router): remove orphaned fallback constants and MidStreamFallbackControls by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57924
+- refactor(router): remove orphaned endpoint eligibility helpers by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57925
+- refactor(sdk): remove empty unused placeholder modules by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57929
+- feat(terraform): add litellm_skill resource and data sources by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57875
+- fix(proxy): cap and expire Redis transaction buffer lists by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57883
+- feat(proxy): add per-deployment upstream keepalive_timeout by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57898
+- feat(terraform): add litellm_customer resource and customer data sources by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57877
+- feat(mcp): change who can open an artifact page without republishing it by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57896
+- test(anthropic): find caller-partitioned refusal cache entries by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57959
+- test(cache): find caller-partitioned response cache entries by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57939
+- fix(openai): list partial_images as a supported image generation and edit param by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57909
+- fix(logging): preserve Responses API text parts when stripping base64 files by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57914
+- fix(openai): return the upstream error when the drop_params resend is also rejected by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57536
+- fix(proxy): add opt-in fail_closed mode for prompt injection detection by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57930
+- fix(projects): load /project/info without per-model spend when its query fails or stalls by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57936
+- fix(proxy): enforce team ACLs on team admin auto-router writes by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57271
+- fix(azure): prefer deployment Entra credentials over ambient keys across all endpoints by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57927
+- feat(cost-map): add together_ai/deepseek-ai/DeepSeek-V4.1-Flash-1017-spot at Together's API price by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57951
+- perf(messages): pipe Rust stream chunks to the event loop over a socket by @narmstrong-berri in
+  https://github.com/BerriAI/litellm/pull/57869
+- fix(bedrock,anthropic): keep text written before the JSON mode tool call by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/48757
+- test(mcp): expect built-in artifact tools in listings by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57972
+- feat(artifacts): let an admin limit how widely artifact pages may be shared by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57908
+- fix(cost-map): sync Fal Flux 3.1 Fast video, Krea V3, Seedream 5.5, Recraft V4.1 Flash V2, and the Happy Wan promotion
+  end by @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57868
+- fix(fal_ai): send the H3 Max Turbo reference-to-video image as reference_image_urls by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57982
+- fix(a2a): allow card_resolver import and proxy startup without a2a-sdk by @alex-berriai in
+  https://github.com/BerriAI/litellm/pull/57905
+- fix(cli): keep certifi roots in lite when truststore replaces the preloaded TLS context of requests 2.32.0 to 2.32.4
+  by @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/57989
+- feat(proxy): per AI tool budgets for teams and members as tag budgets by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57557
+- fix(safeguards): keep the newest turn and each kept result's tool call in the classifier transcript by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58003
+- fix(db): count only checked-out connections as a busy native pool, and cancel the abandoned health connect on close by
+  @yujonglee-berri in https://github.com/BerriAI/litellm/pull/57977
+- test(arize): check the caller-partitioned cache key header by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58017
+- test(router): pin the clock in the OTPM concurrency test by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58009
+- test(prometheus): exercise cache hits in each caller partition by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58013
+- fix(mcp): seal MCP bridge grants with the FIPS provider's AES-256-GCM in fips_mode by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57979
+- test(integration): share the cached answer across keys in the exempt key replay test by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57970
+- fix(cost): bill a bedrock/-prefixed application profile ARN base_model at its own cost-map row by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58024
+- fix(accounting): send a failed retry batch one at a time under one 5 s deadline instead of one pass per team by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58028
+- test(integration): expect the built-in artifacts MCP server in two listings by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58035
+- ci(osv): defer orjson advisories in the CI dependency group by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58037
+- fix(router): fill a wildcard deployment reached by its id, an alias or a routing group by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/58038
+- test(anthropic): guard that a deployment's extra_body service_tier reaches Anthropic unchanged by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/58018
+- feat(artifacts)!: publish Markdown with a LiteLLM reading view by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57985
+- feat(artifacts): explore pages shared across the gateway by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58005
+- fix(db): stamp the user sign-in writes in UTC by @yujonglee-berri in https://github.com/BerriAI/litellm/pull/58063
+- fix(db): bump sqlx to 0.9.1 so a BEGIN cut off before its reply is rolled back by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58069
+- feat(gateway): serve JWT callers in Rust with allow_requests_on_db_unavailable on by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/57910
+- refactor(cost): split shared/utils.py by concern by @kerry-berri in https://github.com/BerriAI/litellm/pull/57394
+- fix(bedrock): allow web_search on bedrock-runtime Responses API by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58019
+- feat(otel): add excluded_services_scope to apply datastore exclusions to operator exporters by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57231
+- feat(cost-map): add gpt-6.3-astra and chatgpt/gpt-6.3-astra at OpenAI's published prices by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/58143
+- feat(proxy): upload UI Theme logo and favicon images into the S3 logging bucket by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/57646
+- feat(cost-map): add global.openai.gpt-6.3-astra and us.openai.gpt-6.3-astra on Bedrock by @devin-ai-integration[bot]
+  in https://github.com/BerriAI/litellm/pull/58146
+- feat(skill-hub): cache and serve skills imported from GitLab and self-hosted Git hosts by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/57966
+- feat(artifacts): show document previews in the library by @moe-berri in https://github.com/BerriAI/litellm/pull/58150
+- feat(router): send new sessions to the least busy kubernetes pod by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/56996
+- fix(vertex_ai): accept WebP, BMP, HEIC, HEIF, and AVIF images for Gemini Embedding 2 by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58111
+- fix(accounting): index due retries and split delivery claim lanes by @joshua-berri in
+  https://github.com/BerriAI/litellm/pull/54530
+- fix(artifacts): honor key permissions and paginate visible results by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58161
+- fix(autoroute): stop the proxy's worker processes on lite autoroute stop by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/57844
+- fix(proxy): skip a malformed team callback_settings instead of failing the request by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58198
+- fix(anthropic): retry without thinking when an older Claude model needs the tool turn to open with thinking by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58199
+- feat(prometheus): add litellm_guardrail_actions_total counter for guardrail outcomes by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/57902
+- test(e2e): run the prompt cache growth tests on gpt-6.3-astra by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58164
+- fix(cli): serialize PKCE credential refreshes by @jtang17 in https://github.com/BerriAI/litellm/pull/48046
+- feat(control_plane)!: fleet-wide models via desired state and reconciliation by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/55606
+- fix(custom_logger_v2): detach subscriber cache finalizers when an entry is dropped by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58121
+- fix(logging): keep the secret-redaction marker off the log record by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58109
+- fix(complexity_router): keep one route index build when a cold-start caller is cancelled by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58124
+- fix(guardrails): record prometheus metrics for policy pipeline steps by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58114
+- fix(router): keep the primary request's storage opt-out on silent model mirrors by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58119
+- fix(prometheus): skip the payloadless success event of a Responses delete by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58117
+- fix(proxy)!: stop draining spend deliveries when use_spend_logs_ledger is false by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58203
+- fix(proxy): bill OpenRouter /alpha/extractions pass-through from the reported cost by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58113
+- fix(cost-map): add the 2027-05-09 end of life date to the Bedrock Stability AI rows by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58196
+- fix(router): mirror to the silent model when a tool schema field is named like an upstream setting by @kenneth-berri
+  in https://github.com/BerriAI/litellm/pull/58120
+- fix(bedrock): forward output_config.effort to Converse Claude on /v1/messages without a thinking block by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58221
+- feat(control_plane): fleet-wide virtual key limits via desired state and reconciliation by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/55616
+- fix(refactor): drive fleet teams, models, and keys through one shared fleet kind adapter by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57729
+- fix(bug): delete and release fleet teams, models, and keys across dataplanes by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57735
+- fix(mcp): log the X-Forwarded-For present-but-disabled advisory at WARNING by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/53162
+- test(proxy): count only proxy logger errors in the view setup timeout tests by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58132
+- test(rust): keep the logger process test off the remote cost map by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58195
+- fix(logging): stop the logging worker left behind when the event loop changes by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58191
+- test(gateway-inference): stop timing the timeout precedence test with a wall clock by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58180
+- feat(control-plane): serve the Admin UI and advertise API mode by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/54072
+- feat(ui): manage dataplanes through the control plane by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/54073
+- fix(proxy): restore prefix block hashes in logging callbacks and hash the prompt before masking by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58228
+- fix(ui): restyle the Artifacts Explore entry by @moe-berri in https://github.com/BerriAI/litellm/pull/58227
+- feat(proxy): show key identity in budget alert emails by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57971
+- fix(guardrails): log a guardrail run once when apply_guardrail calls its parent by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58134
+- fix(docker): build the AWS-LC FIPS module with gcc on arm64 by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58231
+- perf(mcp): read permissions once per MCP tool listing by @shrey-berri in https://github.com/BerriAI/litellm/pull/58158
+- test(mcp): pin catalog scans for policy guardrails and long tool-name prefix lookups by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/58159
+- fix(ci): regenerate dashboard fleet model API types by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58223
+- fix(logging): keep vLLM prompt fields in logs on a cache hit when a logging-only guardrail masked nothing by
+  @devin-ai-integration[bot] in https://github.com/BerriAI/litellm/pull/58233
+- fix(terraform): treat an already-removed team member as deleted on destroy by @jesus-berri in
+  https://github.com/BerriAI/litellm/pull/54944
+- test(realtime): wait for the sideband rejoin task to finish by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58234
+- fix(skill-hub): resolve slash-containing branch refs in pasted skill import URLs by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58167
+- fix(bedrock): report recovered provider 4xx in fallback retries by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58168
+- fix(bug): report unmanaged objects and field drift across every dataplane by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57742
+- feat(openrouter): support openrouter on /v1/audio/speech by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58238
+- feat(skill-hub): add refresh from source for cached skills by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58170
+- fix(router): drop a removed optional pre-call check from every callback list by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58224
+- fix(guardrails): preserve key-deletion detection for pre-call hooks by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58211
+- test(proxy): fix flaky peer key revocation check by @shrey-berri in https://github.com/BerriAI/litellm/pull/58240
+- feat(ui): recommend object storage for Postgres-backed artifacts by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58241
+- feat(artifacts)!: enable gateway artifacts from the dashboard by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58235
+- fix(ci): regenerate dashboard and control plane API types by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58239
+- fix(cost-map): rolling model metadata and deprecation audit (2026-12-11) by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/57471
+- fix(proxy): seal session and MCP state tokens with the FIPS provider in fips_mode by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58189
+- feat(guardrails): allow Entra ID auth for Azure Content Safety by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/55538
+- refactor(typing): clear 42 basedpyright Any errors across 17 files by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/56008
+- fix(cost-map): drop the duplicate gpt-6.3-astra row and fix the price map test import by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58254
+- fix(pass-through): bill fal queue submits sent with a stream flag in the body by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/57057
+- feat(proxy): email recipients when organization spend crosses budget thresholds by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/57745
+- fix(proxy): restore budget emails with the pinned enterprise wheel by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/58289
+- test(e2e): move the Claude Code matrix to GPT-6.3 Astra on OpenAI and add Vertex Fable token counting by @mateo-berri
+  in https://github.com/BerriAI/litellm/pull/58314
+- fix(ui): rank the usage Top agents list by the selected metric by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58322
+- fix(cost): bill a rerank that reports zero search units as no queries by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58321
+- fix(guardrails): respect attachment policy on Bedrock InvokeModel by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/58251
+- fix(cost-map): rolling model metadata and deprecation audit (2026-12-12) by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58309
+- fix(deepgram): forward the transcription language to the request URL by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58323
+- feat(ui): add budget_limits and model_max_budget parity for Teams and Internal Users (LIT-6961, LIT-6963) by
+  @mrinal-berri in https://github.com/BerriAI/litellm/pull/57976
+- fix(logging): guard retry snapshots against uncopyable objects by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58243
+- fix(guardrails): keep masked texts when a guardrail echoes the rows it was shown by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58208
+- fix(ui): show each provider's cost reconciliation row as its own bill loads by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58266
+- fix(proxy): end a late Google passthrough stream failure with a Google error, not an OpenAI frame and [DONE] by
+  @kenneth-berri in https://github.com/BerriAI/litellm/pull/58327
+- fix(router): import redis lazily so Router() works without the proxy extras by @Jelly-RayTian in
+  https://github.com/BerriAI/litellm/pull/58248
+- fix(dashscope): send X-DashScope-Async only when creating a video by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58338
+- fix(logging): report recovered 4xx in shared HTTP and OpenAI chat retry loops by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58176
+- fix(vertex/gemini): report recovered provider 4xx errors on retry paths by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58172
+- fix(anthropic): report recovered provider 400s in /v1/messages adapters by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58175
+- fix(mistral): map embedding dimensions to output_dimension for codestral-embed by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58324
+- test(integration): pass a ProxyLogging to the ledger in the spend lock order tests by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58343
+- feat(proxy): pin Claude gateway sign-in to a configured default team by @mrinal-berri in
+  https://github.com/BerriAI/litellm/pull/57907
+- feat(ui): link the Artifacts library to its feedback discussion by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58347
+- fix(cost): keep the response body out of the model-is-none cost error by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58346
+- feat(proxy): add Anthropic direct to provider cost reconciliation by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58339
+- fix: classify control plane passthrough access with route-level metadata by @yassin-berriai in
+  https://github.com/BerriAI/litellm/pull/57727
+- fix(proxy): stamp the key hash into metadata.user_id on /v1/messages by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/56577
+- fix(router): reuse the per-group encrypted content affinity check across settings syncs by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58342
+- fix(proxy): log why a realtime WebRTC call's metering sideband did not join or stopped rejoining by @mateo-berri in
+  https://github.com/BerriAI/litellm/pull/58027
+- fix(router): reuse model metadata and invalidate stale cache entries by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58385
+- test(vertex_ai): fix flaky rejected cache retry test by @kerry-berri in https://github.com/BerriAI/litellm/pull/58381
+- fix(fips): turn fips_mode on with the FIPS build, not a setting by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58285
+- fix(responses): drop resent Gemini web searches before they reach any provider by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58396
+- fix(redis): use AKS Workload Identity for Azure Redis with a client ID by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58394
+- test(proxy): add deterministic integration audit for /v1/messages key hash stamping by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58375
+- test(integration): add deterministic audit tests for retry snapshot guard (#58243) by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58379
+- test(integration): add deterministic recovered provider 400 reporting audit suite by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58384
+- test(integration): deterministic audit suite for recovered 4xx reporting (#58176) by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58382
+- feat(proxy): read MICROSOFT_CLIENT_SECRET from configured secret manager by @shivamrawat1 in
+  https://github.com/BerriAI/litellm/pull/58155
+- fix(cli): exit non-zero when lite login fails by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58402
+- feat(accounting): drain spend ledger deliveries from one leader pod, with a switch to opt a deployment out by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/58244
+- feat(artifacts): publish local HTML and screenshots through MCP by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58391
+- test(integration): add deterministic audit tests for vertex/gemini recovered 4xx reporting by @ryan-crabbe-berri in
+  https://github.com/BerriAI/litellm/pull/58388
+- feat(artifacts): let gateway admins allow external links, images, and live data by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58405
+- fix(proxy): list audit rows whose before or after value is a list or scalar in GET /audit by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58187
+- fix(rust): abort stream pipe pump when awaiting it is cancelled by @narmstrong-berri in
+  https://github.com/BerriAI/litellm/pull/57981
+- docs: add a link to LiteLLM on X in the README badges by @moe-berri in https://github.com/BerriAI/litellm/pull/58428
+- fix(artifacts): guard disabled uploads, prefix upload_path, and ignore null optional fields by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58427
+- refactor(redis): serve the transaction buffer's lists from a native store by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56826
+- refactor(accounting): type the spend settings and state the spend crate boundaries by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56811
+- feat(gateway): write to the Redis transaction buffer from the spend log writer by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/56804
+- feat(gateway): serve Messages natively with the Redis transaction buffer on by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58277
+- test(e2e): match Bedrock's access denied wording in the Codex web search row by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58429
+- fix(artifacts): allow javascript links and isolate invalid stored viewer domains by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58431
+- fix(artifacts): scroll in-frame for hash links instead of navigating srcdoc by @moe-berri in
+  https://github.com/BerriAI/litellm/pull/58435
+- fix(openai): load the embeddings resource on first use instead of at import by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58444
+- fix(ci): regenerate dashboard API types for the artifact upload route by @kerry-berri in
+  https://github.com/BerriAI/litellm/pull/58445
+- feat(logs): load request and response bodies from Azure Blob Storage on the Logs page by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/55502
+- feat(redis): add a credential provider that re-reads a Redis password by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58138
+- fix(gateway): read the coordination Redis the admin UI saved whenever the proxy does by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58295
+- fix(proxy): attach the coordination Redis saved in the database to every consumer at startup by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58305
+- feat(gateway): serve requests when the config sets coordination_redis by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58306
+- fix(router): keep default_fallbacks from leaking into other routers by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58483
+- feat(redis): add the password_refresh setting to Redis clients by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58139
+- feat(redis): re-read a rotated Redis password for new connections by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/57714
+- fix(router): hold deployment slots while Responses and text completions stream by @kenneth-berri in
+  https://github.com/BerriAI/litellm/pull/58488
+- fix(ci): test the Redis cache built at proxy startup by @devin-ai-integration[bot] in
+  https://github.com/BerriAI/litellm/pull/58490
+- test(integration): start the readiness outage only on the readiness probe query on rc/1.115.0 by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58625
+- ci(integration): run the browser suite on ubuntu-24.04 on rc/1.115.0 by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58626
+- fix(accounting)!: use the spend queues for ordinary requests unless use_spend_logs_ledger is true (1.115 backport) by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/58632
+- fix(redis): leave a cluster url's password out of password_refresh (rc/1.115.0 backport) by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/58694
+- fix(proxy): backport access checks and guardrail fixes to 1.115.0 by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/58930
+- chore: bump versions on rc/1.115.0 by @yucheng-berri in https://github.com/BerriAI/litellm/pull/58971
+- test: backport the ledger, batch retrieval and Codex web search test updates to rc/1.115.0 by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/59013
+- fix(azure_storage): keep Logs page reads off the upload client (rc/1.115.0 backport of #59082) by @yucheng-berri in
+  https://github.com/BerriAI/litellm/pull/59206
+- fix(router): backport shared provider budget windows to rc/1.115.0 (#58621) by @yujonglee-berri in
+  https://github.com/BerriAI/litellm/pull/58764
+- security(proxy): align request checks, guardrail billing, spend logs and MCP sign-in (rc/1.115.0) by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/59547
+- fix(proxy): restore per-model limits on customer creation (rc/1.115.0) by @shrey-berri in
+  https://github.com/BerriAI/litellm/pull/59804
+- refactor(gemini): read version-gated behavior from gemini_ cost map flags (backport #59507, #59522 to rc/1.115.0) by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/59826
+- feat(proxy)!: gate spend reconciliation and prompt cache alerts behind per-feature experimental flags (1.115) by
+  @kerry-berri in https://github.com/BerriAI/litellm/pull/59838
+
+## New Contributors
+
+- @nwjsmith made their first contribution in https://github.com/BerriAI/litellm/pull/56283
+- @jtang17 made their first contribution in https://github.com/BerriAI/litellm/pull/48046
+- @Jelly-RayTian made their first contribution in https://github.com/BerriAI/litellm/pull/58248
+
+**Full Changelog**: https://github.com/BerriAI/litellm/compare/v1.114.2...v1.115.0
+
 ## Verify this release
 
 ```bash
