@@ -36,6 +36,7 @@ for var, src, key in (
     ("BW_PASSWORD", bw, "master_password"),
     ("SS_GIT_USERNAME", sops, "git_username"),
     ("SS_GIT_TOKEN", sops, "git_token"),
+    ("SS_GATEWAY_TOKEN", sops, "gateway_token"),
 ):
     if src.get(key):
         print(f"export {var}={shlex.quote(str(src[key]))}")

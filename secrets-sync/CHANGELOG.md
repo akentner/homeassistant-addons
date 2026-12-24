@@ -3,6 +3,20 @@
 All notable changes to the **Secrets Sync** add-on are documented in this file. The add-on is our own code with no
 upstream project, so every entry is add-on specific.
 
+## [0.8.0.0] - 2026-12-24
+
+### Added
+
+- SOPS source `gateway`: with `sops.source: gateway` the add-on fetches the rendered secrets from a sops-gateway over
+  https (`sops.gateway_url`, `sops.gateway_token`) and decrypts nothing itself. No age key and no SOPS file are needed
+  on the host for this source. The token travels in the `Authorization` header only; redirects are refused and no proxy
+  is used. The change check compares the `ETag` of a `HEAD` request. See "Gateway source" in the documentation for the
+  rules, the error codes and the effect on the gateway's audit log.
+
+### Changed
+
+- The `sops` and `bw` child processes no longer inherit `SS_GATEWAY_*` variables.
+
 ## [0.7.6.6] - 2026-12-06
 
 ### Changed

@@ -65,7 +65,8 @@ configuration:
     fields:
       source:
         name: Source
-        description: 'Where the encrypted file comes from: ''file'' (local path) or ''git'' (repository).'
+        description: 'Where the secrets come from: ''file'' (local path), ''git'' (repository) or ''gateway'' (a
+          sops-gateway that decrypts and delivers them).'
       file:
         name: SOPS file
         description: Path of the SOPS-encrypted YAML file. The age key must be at /addon_config/age.key (mode 600).
@@ -93,3 +94,11 @@ configuration:
       age_key_file:
         name: Age key file
         description: Path of the age private key file. Leave empty to use /addon_config/age.key.
+      gateway_url:
+        name: Gateway URL
+        description: 'Render URL of the sops-gateway: https://<host>/render/<instance>. No credentials and no query
+          inside the URL. Used when source is gateway; no age key is needed then.'
+      gateway_token:
+        name: Gateway token
+        description: Bearer token of the gateway instance (sgw_...). Passed via environment variable only and sent
+          in the Authorization header, never in the URL.

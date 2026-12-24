@@ -1,6 +1,6 @@
 name: "Secrets Sync"
 description: "Syncs secrets from Bitwarden or SOPS into /config/secrets.yaml and optional files"
-version: "0.7.6.6"
+version: "0.8.0.0"
 homeassistant: "2026.7.1"
 slug: "secrets_sync"
 init: false
@@ -75,7 +75,7 @@ schema:
     key_style: "list(legacy)"
     notes_dir: "str"
   sops:
-    source: "list(file|git)?"
+    source: "list(file|git|gateway)?"
     file: "str"
     flatten_separator: "str"
     git_url: "str?"
@@ -84,3 +84,5 @@ schema:
     git_username: "str?"
     git_token: "password?"
     age_key_file: "str?"
+    gateway_url: "url?"
+    gateway_token: "password?"

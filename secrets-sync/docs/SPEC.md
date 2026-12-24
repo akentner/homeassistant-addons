@@ -252,6 +252,33 @@ with `-`).
 - Privacy: URL, branch, path, token and SHAs of unrelated repos are never logged at info level; log lines carry provider
   name and short revision only. Tests assert that no token / key content appears in logs, state or events.
 
+## SOPS gateway source (0.8)
+
+`sops.source: gateway` (`app/providers/gatewaysource.py`, used by `sops.py`). The add-on is a consumer of a sops-gateway
+render endpoint; decryption, filtering and flattening of the source happen on the gateway.
+
+- Options: `gateway_url` (`url?`), `gateway_token` (`password?`; run.sh exports it as `SS_GATEWAY_TOKEN`, the provider
+  never reads it from the options). `file`, `git_*` and `age_key_file` are ignored; no key file pre-check.
+- `validate()`: `sops_gateway_missing_url`; `sops_gateway_url_invalid` (scheme other than https, userinfo, query,
+  fragment, no host, path not `^/render/[a-z0-9][a-z0-9_-]{0,62}$`; the message names the rule, never the URL);
+  `sops_gateway_missing_token`; `sops_gateway_token_invalid` (non-ASCII, white space, control characters, more than 128
+  bytes; never the token). `fetch()` and `check()` raise `sops_invalid_config` before any request while a problem
+  exists.
+- Request: stdlib `urllib`, one opener with an empty `ProxyHandler` and a redirect handler that refuses every redirect.
+  `GET` (fetch) or `HEAD` (check) with `Authorization: Bearer <token>` as an unredirected header, timeout 30 s, default
+  TLS verification. Body read up to 2 MiB + 1 byte (`sops_gateway_too_large` beyond).
+- Status mapping: 200 ok; 401 `sops_gateway_unauthorized`; 404 `sops_gateway_not_found`; 429
+  `sops_gateway_rate_limited`; 503 `sops_gateway_unavailable`; everything else `sops_gateway_http_error`. Transport:
+  `sops_gateway_tls_failed`, `sops_gateway_timeout`, `sops_gateway_unreachable`. The error body is never read and no
+  exception is chained.
+- Body: UTF-8, `yaml.safe_load`, mapping at the top (empty document = empty mapping), else `sops_gateway_invalid_yaml`;
+  then the same `_flatten` as the file source (`sops_unsupported_value`, `key_collision`, `str()` values).
+- `Snapshot.check_token` = the `ETag` header when it matches `^(W/)?"[\x21\x23-\x7e]{1,128}"$`, else `""`;
+  `Snapshot.revision` = the first 16 characters of `X-Render-Revision` when it matches `^[a-z]{1,8}:[0-9a-f]{1,64}$`.
+  `check()` returns the `ETag` of a `HEAD` request, or `None` when there is none (result `unsupported`).
+- Child processes: `SS_GATEWAY_*` is removed from the environment of `sops` and `bw`; `git` gets a fixed environment.
+- Tests (`tests/sops/test_gateway.py`): a loopback HTTP server; `ALLOWED_SCHEMES` is patched to admit `http` there.
+
 ## Synthetic keys (0.4)
 
 Keys composed from other keys with a tiny sandboxed Jinja template, e.g. a database DSN from separate user/password
