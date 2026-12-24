@@ -68,7 +68,8 @@ configuration:
     fields:
       source:
         name: Quelle
-        description: 'Woher die verschlüsselte Datei kommt: ''file'' (lokaler Pfad) oder ''git'' (Repository).'
+        description: 'Woher die Secrets kommen: ''file'' (lokaler Pfad), ''git'' (Repository) oder ''gateway'' (ein
+          sops-gateway, das entschlüsselt und ausliefert).'
       file:
         name: SOPS-Datei
         description: Pfad der SOPS-verschlüsselten YAML-Datei. Der age-Schlüssel muss unter /addon_config/age.key
@@ -97,3 +98,11 @@ configuration:
       age_key_file:
         name: Age-Schlüsseldatei
         description: Pfad der privaten age-Schlüsseldatei. Leer lassen für /addon_config/age.key.
+      gateway_url:
+        name: Gateway-URL
+        description: 'Render-URL des sops-gateway: https://<host>/render/<instanz>. Keine Zugangsdaten und keine
+          Abfrage in der URL. Wird bei Quelle gateway verwendet; ein age-Schlüssel ist dann nicht nötig.'
+      gateway_token:
+        name: Gateway-Token
+        description: Bearer-Token der Gateway-Instanz (sgw_...). Wird nur per Umgebungsvariable übergeben und im
+          Authorization-Header gesendet, nie in der URL.

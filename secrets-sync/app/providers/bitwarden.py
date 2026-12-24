@@ -109,6 +109,7 @@ class Provider:
         env["BW_NOINTERACTION"] = "true"
         env["NODE_NO_WARNINGS"] = "1"
         env.pop("BW_SESSION", None)
+        env.pop("SS_GATEWAY_TOKEN", None)  # the bw child needs no gateway credential
         if self._session:
             env["BW_SESSION"] = self._session
         return env

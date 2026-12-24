@@ -30,8 +30,12 @@ def test_every_default_has_a_schema_entry_and_every_extra_is_optional():
         assert SOPS_SCHEMA[key].endswith("?"), f"{key} is not a default, so its schema must be optional"
 
 
-def test_schema_declares_source_as_file_or_git():
-    assert SOPS_SCHEMA["source"] == "list(file|git)?"
+def test_schema_declares_the_three_sources():
+    assert SOPS_SCHEMA["source"] == "list(file|git|gateway)?"
+
+
+def test_gateway_token_is_a_password_and_the_url_a_url():
+    assert (SOPS_SCHEMA["gateway_token"], SOPS_SCHEMA["gateway_url"]) == ("password?", "url?")
 
 
 def _keys_read_by_code() -> set[str]:
@@ -85,7 +89,7 @@ def test_askpass_defaults_username_when_env_has_none():
     assert ask("Password for 'https://x': ") == "tok"
 
 
-@pytest.mark.parametrize("key", ["git_username", "git_token"])
+@pytest.mark.parametrize("key", ["git_username", "git_token", "gateway_token"])
 def test_run_sh_exports_only_set_values(key):
     # run.sh only exports truthy values, so unset options never produce empty SS_GIT_* variables
     assert f'"{key}"' in (ADDON / "run.sh").read_text()

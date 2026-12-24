@@ -3,5 +3,5 @@ build_from:
   aarch64: "ghcr.io/home-assistant/aarch64-base:3.24"
 
 args:
-  VERSION: "0.7.6"
+  VERSION: "0.8.0"
   BW_CLI_VERSION: "2026.11.2"

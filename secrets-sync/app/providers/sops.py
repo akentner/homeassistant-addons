@@ -1,4 +1,6 @@
-"""SOPS provider: decrypts a SOPS+age encrypted YAML file in memory and flattens it into secrets (see docs/SPEC.md)."""
+"""SOPS provider: decrypts a SOPS+age encrypted YAML file in memory and flattens it into secrets (see docs/SPEC.md).
+
+With `source: gateway` nothing is decrypted here: a sops-gateway delivers the rendered mapping over https."""
 
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from . import gitsource
+from . import gatewaysource, gitsource
 from .base import Problem, ProviderError, Snapshot
 
 SOPS_TIMEOUT = 30  # seconds
@@ -35,15 +37,18 @@ class Provider:
         sep = block.get("flatten_separator")
         self._sep = DEFAULT_SEPARATOR if sep is None else str(sep)
         self._key_file = str(block.get("age_key_file") or os.environ.get("SS_AGE_KEY_FILE") or DEFAULT_AGE_KEY_FILE)
+        self._gateway_url = str(block.get("gateway_url") or "").strip()
 
     def validate(self, cfg: Mapping[str, Any] | None = None) -> list[Problem]:
         problems: list[Problem] = []
-        if self._source not in ("file", "git"):
-            problems.append(Problem("sops_invalid_source", "sops.source must be file or git"))
+        if self._source not in ("file", "git", "gateway"):
+            problems.append(Problem("sops_invalid_source", "sops.source must be file, git or gateway"))
         if not self._sep:
             problems.append(Problem("sops_empty_separator", "sops.flatten_separator must not be empty"))
         if self._source == "git":
             problems.extend(self._validate_git())
+        elif self._source == "gateway":
+            problems.extend(self._validate_gateway())
         elif not self._file.strip():
             problems.append(Problem("sops_missing_file", "sops.file is not set"))
         return problems
@@ -63,10 +68,44 @@ class Provider:
             problems.append(Problem("sops_git_path_invalid", "sops.git_path must be a relative path inside the repo"))
         return problems
 
+    def _validate_gateway(self) -> list[Problem]:
+        if not self._gateway_url:
+            return [Problem("sops_gateway_missing_url", "sops.gateway_url is not set")]
+        problems: list[Problem] = []
+        reason = gatewaysource.url_problem(self._gateway_url)
+        if reason:
+            problems.append(Problem("sops_gateway_url_invalid", f"sops.gateway_url {reason}"))
+        reason = gatewaysource.token_problem(gatewaysource.token_from_env())
+        if reason:
+            code = "sops_gateway_missing_token" if reason == "is not set" else "sops_gateway_token_invalid"
+            problems.append(Problem(code, f"sops.gateway_token {reason}"))
+        return problems
+
+    def _gateway(self) -> gatewaysource.GatewaySource:
+        if any(p.severity == "error" for p in self._validate_gateway()):
+            raise ProviderError("sops_invalid_config", "gateway source is not configured correctly")
+        return gatewaysource.GatewaySource(self._gateway_url, gatewaysource.token_from_env())
+
+    def _fetch_gateway(self) -> Snapshot:
+        rendered = self._gateway().fetch()
+        try:
+            text = rendered.body.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ProviderError("sops_gateway_invalid_yaml", "gateway response is not UTF-8") from None
+        data = self._parse(text, "sops_gateway_invalid_yaml", "gateway response is not YAML")
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise ProviderError("sops_gateway_invalid_yaml", "gateway response is not a mapping")
+        # The revision label is display only; the ETag is the change token (it changes exactly when the bytes do)
+        return Snapshot(secrets=self._flatten(data), revision=rendered.revision[:16], check_token=rendered.etag)
+
     def _git(self) -> gitsource.GitSource:
         return gitsource.GitSource(self._git_url, self._git_branch, self._git_path, self._git_username)
 
     def check(self) -> str | None:
+        if self._source == "gateway":
+            return self._gateway().probe()
         if self._source != "git":
             return None
         if any(p.severity == "error" for p in self._validate_git()):
@@ -74,6 +113,8 @@ class Provider:
         return self._git().probe()
 
     def fetch(self) -> Snapshot:
+        if self._source == "gateway":
+            return self._fetch_gateway()  # no age key on this host: the gateway decrypts
         self._check_key_file()
         sha = ""
         if self._source == "git":
@@ -124,8 +165,8 @@ class Provider:
             raise ProviderError(code, message) from None
 
     def _decrypt(self, path: Path) -> Any:
-        # The sops child needs no Bitwarden or git credentials
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("BW_", "SS_GIT_"))}
+        # The sops child needs no Bitwarden, git or gateway credentials
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("BW_", "SS_GIT_", "SS_GATEWAY_"))}
         env["SOPS_AGE_KEY_FILE"] = self._key_file
         try:
             proc = subprocess.run(

@@ -30,7 +30,7 @@ are manual. The Bitwarden CLI version is pinned in `build.yaml` (`BW_CLI_VERSION
 | `bitwarden.collection_id`   | empty                           | Optional: only items of this collection (name or UUID)                                       |
 | `bitwarden.key_style`       | `legacy`                        | Key naming scheme (only `legacy` so far)                                                     |
 | `bitwarden.notes_dir`       | `bitwarden`                     | Directory for secure-note files below `/config/secrets_files`                                |
-| `sops.source`               | `file`                          | `file` (local path) or `git` (repository)                                                    |
+| `sops.source`               | `file`                          | `file` (local path), `git` (repository) or `gateway` (sops-gateway)                          |
 | `sops.file`                 | `/config/secrets.sops.yaml`     | SOPS-encrypted YAML file                                                                     |
 | `sops.flatten_separator`    | `_`                             | Joins nested keys                                                                            |
 | `sops.git_url`              | unset                           | Repository URL: `git@host:org/repo.git`, `ssh://...` or `https://...`, no credentials inside |
@@ -39,10 +39,12 @@ are manual. The Bitwarden CLI version is pinned in `build.yaml` (`BW_CLI_VERSION
 | `sops.git_username`         | unset (`x-access-token`)        | User name for https token login                                                              |
 | `sops.git_token`            | unset                           | https access token, passed via env only                                                      |
 | `sops.age_key_file`         | unset (`/addon_config/age.key`) | Path of the age private key file                                                             |
+| `sops.gateway_url`          | unset                           | Render URL of the gateway: `https://<host>/render/<instance>`, no credentials or query       |
+| `sops.gateway_token`        | unset                           | Bearer token of that instance, passed via env only                                           |
 
-Both provider blocks are always present in the options. The optional `sops.git_*` and `sops.age_key_file` options are
-absent until you set them, the values in parentheses apply when unset. Missing or empty parts are reported as problems
-(UI and `state.json`) and the provider is skipped, the add-on keeps running.
+Both provider blocks are always present in the options. The optional `sops.git_*`, `sops.gateway_*` and
+`sops.age_key_file` options are absent until you set them, the values in parentheses apply when unset. Missing or empty
+parts are reported as problems (UI and `state.json`) and the provider is skipped, the add-on keeps running.
 
 ## Paths
 
@@ -309,6 +311,51 @@ distinct code. The file source and Bitwarden are not probed.
 
 Configuration problems reported by validation: `sops_git_missing_url`, `sops_git_url_credentials` (credentials inside
 the URL), `sops_git_url_scheme` (only ssh and https), `sops_git_path_invalid`, `sops_git_branch_invalid`.
+
+### Gateway source
+
+With `sops.source: gateway` the add-on decrypts nothing. A sops-gateway holds the encrypted file and its own age key,
+and delivers the rendered mapping over https. **No age key and no SOPS file are needed on this host**; `sops.file`,
+`sops.git_*` and `sops.age_key_file` are ignored.
+
+1. Ask the gateway operator for an instance and its token (`sgw_<id>_<secret>`). An instance should deliver the secrets
+   of this one Home Assistant host only.
+2. Set `sops.gateway_url` to `https://<gateway host>/render/<instance>` and `sops.gateway_token` to the token.
+3. Restart the add-on. The first sync writes the delivered keys; names arrive unchanged, values become strings exactly
+   as with the file source (`true`/`false` for booleans).
+
+Rules the add-on enforces:
+
+- The URL must be `https`, without credentials, query or fragment, and its path must be `/render/<instance>`.
+- The token is sent in the `Authorization` header only. It never appears in the URL, argv, logs, events or `state.json`,
+  and it is not passed to the `sops`, `git` or `bw` child processes.
+- The certificate of the gateway is verified. Redirects are not followed and a proxy from the environment is not used,
+  so the token reaches the configured host only.
+- A response larger than 2 MiB, one that is not a YAML mapping, or one with a list value is rejected.
+
+A failed fetch never changes `/config/secrets.yaml`: the last written file stays, the provider is shown as failed and
+the usual backoff applies. The shrink guard also covers this source.
+
+**Change check.** Every `check_interval` seconds the add-on sends a `HEAD` request and compares the `ETag` with the one
+of its last sync; the `ETag` changes exactly when the delivered bytes change. The gateway writes two lines to its audit
+log for every request, also for `HEAD`. With the defaults that is about 3500 lines a day per host. Raise
+`check_interval`, or set it to `0` and rely on `interval`, when the audit log matters more than a fast pickup.
+
+| Code                        | Meaning                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `sops_gateway_unauthorized` | 401: token wrong, expired, not yet valid or for another instance                   |
+| `sops_gateway_not_found`    | 404: wrong path, or this host is not an allowed client of the gateway              |
+| `sops_gateway_rate_limited` | 429: too many failed requests from this host; wait, then fix the token             |
+| `sops_gateway_unavailable`  | 503: the instance is broken on the gateway (see its log), or its audit log is full |
+| `sops_gateway_http_error`   | any other status, including a redirect                                             |
+| `sops_gateway_tls_failed`   | the certificate of the gateway could not be verified                               |
+| `sops_gateway_timeout`      | no answer within 30 s                                                              |
+| `sops_gateway_unreachable`  | no connection (DNS, network, tailnet rule)                                         |
+| `sops_gateway_too_large`    | response larger than 2 MiB                                                         |
+| `sops_gateway_invalid_yaml` | response is not UTF-8 YAML with a mapping at the top                               |
+
+Configuration problems reported by validation: `sops_gateway_missing_url`, `sops_gateway_url_invalid`,
+`sops_gateway_missing_token`, `sops_gateway_token_invalid` (white space, control characters or more than 128 bytes).
 
 ## Collisions and guards
 

@@ -16,6 +16,7 @@ via the `bw` CLI) and `sops` (age-encrypted YAML). It is our own code, not an up
   become files
 - SOPS YAML files are decrypted in memory and flattened into keys
 - SOPS file from a local path or a git repository (ssh deploy key or https token), with a cheap change check
+- Or no decryption on this host at all: a sops-gateway delivers the rendered secrets over https with a bearer token
   (`git ls-remote`) that starts a sync as soon as the repository changes
 - Synthetic keys: compose keys from other keys with sandboxed templates, e.g. a database URL from user and password
 - Several providers at once, with a collision policy (`error` or `priority`)
@@ -56,5 +57,5 @@ See [DOCS.md][docs] for all options, the key naming scheme and the Gatus conditi
 [docs]: DOCS.md
 [maintenance-shield]: https://img.shields.io/maintenance/yes/2026.svg
 [project-stage-shield]: https://img.shields.io/badge/project%20stage-experimental-orange.svg
-[release-shield]: https://img.shields.io/badge/version-v0.7.6-blue.svg
-[release]: https://github.com/akentner/homeassistant-addons/tree/v0.7.6
+[release-shield]: https://img.shields.io/badge/version-v0.8.0-blue.svg
+[release]: https://github.com/akentner/homeassistant-addons/tree/v0.8.0
