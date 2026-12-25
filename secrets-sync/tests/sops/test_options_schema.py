@@ -34,6 +34,25 @@ def test_schema_declares_the_three_sources():
     assert SOPS_SCHEMA["source"] == "list(file|git|gateway)?"
 
 
+def test_no_sops_option_is_required():
+    # The Supervisor refuses to save options that lack a required key. A gateway setup needs neither a file nor a
+    # separator, and a block without them must still be saved (0.8.0.0 refused it: "Missing option 'file' in sops").
+    required = sorted(key for key, kind in SOPS_SCHEMA.items() if not kind.endswith("?"))
+    assert required == []
+
+
+def test_gateway_block_without_file_and_separator_validates(monkeypatch):
+    monkeypatch.setenv("SS_GATEWAY_TOKEN", "sgw_" + "a" * 8 + "_" + "b" * 32)
+    block = {"source": "gateway", "gateway_url": "https://gateway.example/render/host-a"}
+    assert Provider({"sops": block}).validate() == []
+
+
+def test_file_source_without_file_and_separator_falls_back_to_the_defaults():
+    provider = Provider({"sops": {"source": "file"}})
+    assert provider.validate() == []
+    assert (provider._file, provider._sep) == (SOPS_OPTIONS["file"], SOPS_OPTIONS["flatten_separator"])
+
+
 def test_gateway_token_is_a_password_and_the_url_a_url():
     assert (SOPS_SCHEMA["gateway_token"], SOPS_SCHEMA["gateway_url"]) == ("password?", "url?")
 
