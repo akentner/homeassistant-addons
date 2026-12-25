@@ -12,10 +12,10 @@ args:
   # Pinned release tools: the Dockerfile ARG defaults are mirrored 1:1. Renovate bumps *_VERSION (annotations below);
   # the refresh-pins.yml workflow refreshes digests and Dockerfile (internal/update-tool-pins.sh) on Renovate PRs.
   # renovate: datasource=github-releases depName=mikefarah/yq extractVersion=^v(?<version>.+)$
-  YQ_VERSION: "4.54.3"
+  YQ_VERSION: "4.55.1"
   YQ_SHA256_X86_64: "129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"
   # renovate: datasource=github-releases depName=home-assistant/cli
-  HA_CLI_VERSION: "6.1.1"
+  HA_CLI_VERSION: "6.2.0"
   HA_CLI_SHA256_X86_64: "15abe91b943025a0625e2d1cef3b38d04249e4d27dc00a315db3098c05f9533e"
   # renovate: datasource=github-releases depName=tsl0922/ttyd
   TTYD_VERSION: "1.7.7"
@@ -31,13 +31,13 @@ args:
   HC_TUI_VERSION: "0.1.27"
   HC_TUI_SHA256_X86_64: "673a1fa453c5be593057db7edbdcded98f99a9ecbb2072b4e71bd1e4c16a90f9"
   # renovate: datasource=github-releases depName=dmtrKovalenko/fff extractVersion=^v(?<version>.+)$
-  FFF_VERSION: "0.11.0"
+  FFF_VERSION: "0.12.1"
   FFF_SHA256_X86_64: "1b645947cfa086f8080cd6419899e32cb2c531b122618c1141d9155e449ce647"
   # renovate: datasource=github-releases depName=eza-community/eza extractVersion=^v(?<version>.+)$
   EZA_VERSION: "0.23.5"
   EZA_SHA256_X86_64: "35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4"
   # renovate: datasource=github-releases depName=dandavison/delta
-  DELTA_VERSION: "0.23.0"
+  DELTA_VERSION: "0.25.0"
   DELTA_SHA256_X86_64: "eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26"
   # renovate: datasource=github-releases depName=Wilfred/difftastic
   DIFFTASTIC_VERSION: "0.72.0"
@@ -46,13 +46,13 @@ args:
   YAZI_VERSION: "26.9.1"
   YAZI_SHA256_X86_64: "9b9c39decccf8cb0ff53a7d637d38f8a79d93bbd0099f4ea9c619ef6bb392f5d"
   # renovate: datasource=github-releases depName=atuinsh/atuin extractVersion=^v(?<version>.+)$
-  ATUIN_VERSION: "18.26.0"
+  ATUIN_VERSION: "18.29.0"
   ATUIN_SHA256_X86_64: "3a5dfc6c8d627c3e21721c68f4705c6c50c579b6df5ca7c833d22b72a0e41c1f"
   # renovate: datasource=github-releases depName=tealdeer-rs/tealdeer extractVersion=^v(?<version>.+)$
   TEALDEER_VERSION: "1.9.1"
   TEALDEER_SHA256_X86_64: "5a9c3f0691b9cf375ee5c99de802885f3d50498cf686a539e2ddda028eb6b4f6"
   # renovate: datasource=github-releases depName=jesseduffield/lazygit extractVersion=^v(?<version>.+)$
-  LAZYGIT_VERSION: "0.67.0"
+  LAZYGIT_VERSION: "0.69.0"
   LAZYGIT_SHA256_X86_64: "0347b058ceccd067f412e6db1a40217a4161fca53663183ffe34d0ac429a3f87"
   # Ovis (fork akentner/ovis, branch feat/base-path, rebased onto upstream main 71d486632): the full commit, no release
   # tag exists. Not bumped by Renovate; return to an upstream release once the base path lands there (issue
