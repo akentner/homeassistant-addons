@@ -1,3 +1,56 @@
+## Verify this release
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/berriai/litellm:v1.115.1
+```
+
+Same command for `docker.io/litellm/litellm:v1.115.1`
+
+## What's new in 1.115.1
+
+16 PRs. 2 added, 6 fixed, 1 changed, 1 improved. 1 needs action
+
+### Action required
+
+- **Deployments with the spend-log collector sidecar and built-in PgBouncer:** Default deployments without this feature
+  turned on are not affected. Make sure the database `DATABASE_URL` points to has a password and the URL includes it.
+  This is an upstream change, since
+  [PgBouncer 1.26.2](https://github.com/pgbouncer/pgbouncer/releases/tag/pgbouncer_1_26_2) now refuses empty passwords
+  (#51470, #61154) <sup>Also in [1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35),
+  [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+
+### Changes
+
+- **Anthropic:** Fixed 400 `Invalid signature in thinking block` when Claude thinks again after text, then calls a tool
+  (#60994, #61090, #61320) <sup>Also in [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **AWS Bedrock:** Fixed 400 `Invalid signature in thinking block` on Converse when Claude thinks again after text, then
+  calls a tool (#61118, #61365) <sup>Also in [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Other providers:** Fixed Fireworks calls on `/v1/messages`, `generateContent`, and Interactions dropping the
+  FireRouter response headers (#59339)
+- **Responses API:** Fixed 400 `Invalid signature in thinking block` in multi-step tool calls on `/v1/responses` with
+  Claude 5.6 models (#60872) <sup>Also in [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Routing and fallbacks:** Fixed errors managing stored models that set `provider_affinity_header` or
+  `daily_reset_time` (#58749) <sup>Also in [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Logging and observability:** Added optional team and key folders for `azure_storage` logs (#58748) <sup>Also in
+  [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Keys, teams and auth:** Added `scim_settings.attribute_mapping.userName: user_id` so Entra SCIM updates stop hitting
+  `DuplicateTargetEntries` (#59721, #59819)
+- **Deployment:** Fixed `/ui` returning 404 on pip installs because the package had no Admin UI files, broken since
+  v1.114.0 (#60755) <sup>Also in [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Deployment:** Changed the bundled PgBouncer from 1.26.0 to 1.26.2, which refuses logins with an empty password
+  (#51470, #61154) <sup>Also in [1.108.35](https://github.com/BerriAI/litellm/releases/tag/v1.108.35),
+  [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+- **Deployment:** Improved the Docker image by updating its Wolfi base to glibc 2.44-r39 (#60782) <sup>Also in
+  [1.114.3](https://github.com/BerriAI/litellm/releases/tag/v1.114.3)</sup>
+
+---
+
+Backport #61160 · Backport #61190 · Backport #61220 · Backport #61251 · Backport #61261 · Backport #61342 ·
+[Full changelog](https://github.com/BerriAI/litellm/compare/v1.115.0...v1.115.1)
+
 ## Verify Docker Image Signature
 
 ```bash
