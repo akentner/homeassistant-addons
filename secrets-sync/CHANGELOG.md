@@ -3,6 +3,19 @@
 All notable changes to the **Secrets Sync** add-on are documented in this file. The add-on is our own code with no
 upstream project, so every entry is add-on specific.
 
+## [0.8.0.1] - 2026-12-25
+
+### Fixed
+
+- `sops.file` and `sops.flatten_separator` are optional in the options schema. 0.8.0.0 refused to save a `sops` block
+  for the gateway source without them ("Missing option 'file' in sops"), although that source does not use a file. Both
+  fall back to their defaults (`/config/secrets.sops.yaml`, `_`) as before; existing options are unchanged.
+
+### Changed
+
+- Documentation: the smallest `sops` block for the gateway source, and two checks before the first sync (only the
+  providers that should deliver, no gateway name that `synthetic_keys` builds).
+
 ## [0.8.0.0] - 2026-12-24
 
 ### Added

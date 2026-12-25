@@ -318,6 +318,24 @@ With `sops.source: gateway` the add-on decrypts nothing. A sops-gateway holds th
 and delivers the rendered mapping over https. **No age key and no SOPS file are needed on this host**; `sops.file`,
 `sops.git_*` and `sops.age_key_file` are ignored.
 
+The smallest `sops` block for this source (since 0.8.0.1 `sops.file` and `sops.flatten_separator` may be left out; they
+fall back to their defaults):
+
+```yaml
+providers:
+  - "sops"
+sops:
+  source: "gateway"
+  gateway_url: "https://<gateway host>/render/<instance>"
+  gateway_token: "<token>"
+```
+
+Two things to check before the first sync:
+
+- List only the providers that should deliver. With `bitwarden` next to `sops` and the same names in both, the sync
+  stops with `key_collision` (policy `error`).
+- A name that `synthetic_keys` builds must not be delivered by the gateway as well (`synthetic_collision`).
+
 1. Ask the gateway operator for an instance and its token (`sgw_<id>_<secret>`). An instance should deliver the secrets
    of this one Home Assistant host only.
 2. Set `sops.gateway_url` to `https://<gateway host>/render/<instance>` and `sops.gateway_token` to the token.
