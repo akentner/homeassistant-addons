@@ -7,6 +7,12 @@ This add-on has no upstream — every entry below is hand-written by the maintai
 
 ## [Unreleased]
 
+## [1.3.3.23] - 2026-12-26
+
+### Changed
+
+- hc tui 0.1.27 → 0.1.59 (SHA256 pin refreshed).
+
 ## [1.3.3.22] - 2026-12-08
 
 ### Added
